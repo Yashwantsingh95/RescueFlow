@@ -22,6 +22,7 @@ dist-ssr
 # Environment credentials
 .env
 .env.*
-!.env.example
+.env.example
 backend/.env
 
+backend/.env.example

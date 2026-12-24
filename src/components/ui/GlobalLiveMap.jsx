@@ -33,13 +33,16 @@ import { requestCurrentPosition, startWatchingPosition, stopWatchingPosition, fo
 import { getSocket } from '../../services/socket';
 import { api } from '../../services/api';
 
+// Escape user-controlled strings before inserting into Leaflet HTML icons
+const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
 // Custom Neo-Brutalist Pins for Leaflet
 const createShelterIcon = (name, need) => L.divIcon({
   className: 'custom-leaflet-pin shelter-pin',
   html: `
     <div style="display: flex; flex-direction: column; align-items: center; cursor: pointer;">
       <div style="background: #ffffff; color: #0d1321; font-family: 'Space Grotesk', sans-serif; font-weight: 800; font-size: 10px; padding: 2px 8px; border-radius: 6px; border: 1.5px solid #0d1321; white-space: nowrap; box-shadow: 2px 2px 0px #0d1321; margin-bottom: 2px;">
-        🏠 ${name}
+        🏠 ${escapeHtml(name)}
       </div>
       <div style="width: 36px; height: 36px; background: #2a9d8f; border: 2.5px solid #0d1321; border-radius: 8px; display: flex; align-items: center; justify-content: center; box-shadow: 3px 3px 0px #0d1321;">
         <span style="font-size: 18px;">🏢</span>
@@ -56,7 +59,7 @@ const createDonationIcon = (foodType, qty) => L.divIcon({
   html: `
     <div style="display: flex; flex-direction: column; align-items: center; cursor: pointer;">
       <div style="background: #ffffff; color: #0d1321; font-family: 'Space Grotesk', sans-serif; font-weight: 800; font-size: 10px; padding: 2px 8px; border-radius: 6px; border: 1.5px solid #0d1321; white-space: nowrap; box-shadow: 2px 2px 0px #0d1321; margin-bottom: 2px;">
-        📦 ${qty ? `${qty} • ` : ''}${foodType}
+        📦 ${qty ? `${escapeHtml(qty)} • ` : ''}${escapeHtml(foodType)}
       </div>
       <div style="width: 36px; height: 36px; background: #e76f51; border: 2.5px solid #0d1321; border-radius: 8px; display: flex; align-items: center; justify-content: center; box-shadow: 3px 3px 0px #0d1321;">
         <span style="font-size: 18px;">🍲</span>
@@ -74,7 +77,7 @@ const createDriverIcon = (name, isAvailable) => L.divIcon({
     <div style="display: flex; flex-direction: column; align-items: center; cursor: pointer;">
       <div style="background: #0d1321; color: #f0ebd8; font-family: 'Space Grotesk', sans-serif; font-weight: 800; font-size: 10px; padding: 2px 8px; border-radius: 6px; border: 1.5px solid #f0ebd8; white-space: nowrap; box-shadow: 2px 2px 0px #0d1321; margin-bottom: 2px; display: flex; align-items: center; gap: 4px;">
         <span style="display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: ${isAvailable ? '#2a9d8f' : '#e63946'};"></span>
-        ${name}
+        ${escapeHtml(name)}
       </div>
       <div style="width: 36px; height: 36px; background: ${isAvailable ? '#3a86ff' : '#6c757d'}; border: 2.5px solid #0d1321; border-radius: 8px; display: flex; align-items: center; justify-content: center; box-shadow: 3px 3px 0px #0d1321;">
         <span style="font-size: 18px;">🚐</span>
@@ -178,7 +181,7 @@ export default function GlobalLiveMap({
             latitude: res.currentUser.coordinates[1],
             accuracy: res.currentUser.accuracy || 10
           });
-          setLocationStatus('Using database location');
+          setLocationStatus('Using saved location');
         }
 
         setLastUpdatedTime(new Date());
@@ -283,10 +286,19 @@ export default function GlobalLiveMap({
         mapInstanceRef.current.setZoom(16);
       }
 
+      let address;
+      try {
+        const rev = await api.locations.reverse(pos.latitude, pos.longitude);
+        address = rev?.address;
+      } catch {
+        // Keep saving GPS coords even if reverse geocoding fails
+      }
+
       await api.locations.updateUserLocation({
         latitude: pos.latitude,
         longitude: pos.longitude,
-        accuracy: pos.accuracy
+        accuracy: pos.accuracy,
+        ...(address ? { address } : {})
       });
     } catch (err) {
       setLocationStatus(`Location error: ${err.message}`);

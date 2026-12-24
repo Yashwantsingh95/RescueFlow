@@ -7,19 +7,40 @@ const { errorHandler, notFound } = require('./middleware/errorMiddleware');
 const { seedData } = require('./utils/seeder');
 const { initSocketServer } = require('./services/socketService');
 const { startExpiryWorker } = require('./services/expiryWorker');
+const { getJwtSecret } = require('./middleware/authMiddleware');
 
 // Load environment variables
 dotenv.config();
+// Fail fast in production if JWT_SECRET is missing
+getJwtSecret();
 
 const app = express();
+app.disable('x-powered-by');
 const httpServer = http.createServer(app);
 
-// Initialize WebSockets (Socket.IO)
-const io = initSocketServer(httpServer);
+const allowedOrigins = [
+  process.env.FRONTEND_URL,
+  process.env.CLIENT_URL,
+  ...(process.env.NODE_ENV !== 'production' ? ['http://localhost:5173', 'http://127.0.0.1:5173'] : [])
+].filter(Boolean).flatMap((v) => v.split(',').map((s) => s.trim()).filter(Boolean));
 
-// Middleware
+// Initialize WebSockets (Socket.IO)
+const io = initSocketServer(httpServer, allowedOrigins);
+
+// Security headers & CORS
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 app.use(cors({
-  origin: '*',
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    callback(new Error('Not allowed by CORS'));
+  },
   credentials: true
 }));
 app.use(express.json());
@@ -74,11 +95,9 @@ const startServer = async () => {
   try {
     await connectDB();
 
-    // Auto-seed demo data if database is empty or explicitly enabled
-    const User = require('./models/User');
-    const userCount = await User.countDocuments();
-    if (process.env.SEED_DEMO === 'true' || userCount === 0) {
-      console.log(`[RESCUEFLOW] Seeding initial demo data (existing users = ${userCount})...`);
+    // Auto-seed demo data only when explicitly enabled via SEED_DEMO=true
+    if (process.env.SEED_DEMO === 'true') {
+      console.log('[RESCUEFLOW] Seeding initial demo data...');
       await seedData();
     }
 

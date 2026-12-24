@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   HeartHandshake, 
   Leaf, 
@@ -10,16 +10,43 @@ import {
   ShieldCheck,
   CheckCircle2
 } from 'lucide-react';
-import { weeklyImpactChart } from '../data/mockData';
-import { getCurrentUser } from '../services/api';
+import { api, getCurrentUser } from '../services/api';
+
+const EMPTY_IMPACT = {
+  mealsRescued: 0,
+  foodDivertedKg: 0,
+  successfulRescues: 0,
+  co2EmissionsPreventedKg: 0,
+  waterSavedLiters: 0
+};
 
 export default function ImpactPage({ onNavigate }) {
-  const [filterPeriod, setFilterPeriod] = useState('This Month');
-  const [activeTab, setActiveTab] = useState('meals'); // 'meals' or 'kg'
+  const [filterPeriod, setFilterPeriod] = useState('All Time');
+  const [impact, setImpact] = useState(EMPTY_IMPACT);
+  const [loading, setLoading] = useState(true);
 
-  const maxMeals = Math.max(...weeklyImpactChart.map(d => d.meals));
   const activeUser = getCurrentUser();
   const role = activeUser?.role?.toUpperCase() || 'DONOR';
+
+  useEffect(() => {
+    const loadImpact = async () => {
+      setLoading(true);
+      try {
+        const userId = activeUser?._id || activeUser?.id;
+        let res;
+        if (role === 'DONOR' && userId) res = await api.impact.getDonor(userId);
+        else res = await api.impact.getGlobal();
+        if (res?.impact) {
+          setImpact({ ...EMPTY_IMPACT, ...res.impact });
+        }
+      } catch (err) {
+        console.warn('[Impact] Load notice:', err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadImpact();
+  }, [activeUser?._id, activeUser?.id, role]);
 
   return (
     <div style={{ padding: '32px 36px', maxWidth: '1200px', margin: '0 auto' }} className="page-container">
@@ -101,7 +128,7 @@ export default function ImpactPage({ onNavigate }) {
               color: 'var(--color-dark)',
               lineHeight: 1
             }}>
-              1,240
+              {loading ? '—' : impact.mealsRescued.toLocaleString()}
             </div>
             <p style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--color-muted)', marginTop: '4px' }}>
               Meals Rescued
@@ -133,7 +160,7 @@ export default function ImpactPage({ onNavigate }) {
               color: 'var(--color-dark)',
               lineHeight: 1
             }}>
-              430 kg
+              {loading ? '—' : `${impact.foodDivertedKg.toLocaleString()} kg`}
             </div>
             <p style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--color-muted)', marginTop: '4px' }}>
               Food Diverted
@@ -165,7 +192,7 @@ export default function ImpactPage({ onNavigate }) {
               color: 'var(--color-dark)',
               lineHeight: 1
             }}>
-              28
+              {loading ? '—' : impact.successfulRescues.toLocaleString()}
             </div>
             <p style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--color-muted)', marginTop: '4px' }}>
               Successful Rescues
@@ -174,117 +201,15 @@ export default function ImpactPage({ onNavigate }) {
         </div>
       </div>
 
-      {/* Bar Chart Section (Matches mockup illustration) */}
+      {/* Action Callout Section */}
       <div className="neo-card" style={{ padding: '32px', background: '#ffffff', marginBottom: '36px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '28px', flexWrap: 'wrap', gap: '12px' }}>
-          <div>
-            <h3 style={{
-              fontFamily: "'Space Grotesk', sans-serif",
-              fontSize: '1.3rem',
-              fontWeight: 800,
-              color: 'var(--color-dark)'
-            }}>
-              Rescue Activity Breakdown
-            </h3>
-            <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)', marginTop: '2px' }}>
-              Daily meals safely channeled to registered shelter partners
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              onClick={() => setActiveTab('meals')}
-              className={`neo-btn ${activeTab === 'meals' ? 'neo-btn-dark' : 'neo-btn-outline'}`}
-              style={{ padding: '6px 14px', fontSize: '0.8rem' }}
-            >
-              Meals Diverted
-            </button>
-            <button
-              onClick={() => setActiveTab('kg')}
-              className={`neo-btn ${activeTab === 'kg' ? 'neo-btn-dark' : 'neo-btn-outline'}`}
-              style={{ padding: '6px 14px', fontSize: '0.8rem' }}
-            >
-              Weight (kg)
-            </button>
-          </div>
-        </div>
-
-        {/* Custom Neo-Brutalist Bar Chart */}
-        <div style={{
-          height: '240px',
-          display: 'flex',
-          alignItems: 'flex-end',
-          justifyContent: 'space-between',
-          gap: '16px',
-          paddingBottom: '32px',
-          borderBottom: '2px solid var(--color-dark)',
-          position: 'relative'
-        }}>
-          {weeklyImpactChart.map((item) => {
-            const val = activeTab === 'meals' ? item.meals : item.kg;
-            const maxVal = activeTab === 'meals' ? 450 : 600;
-            const heightPercent = (val / maxVal) * 100;
-
-            return (
-              <div 
-                key={item.day}
-                style={{
-                  flex: 1,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  height: '100%',
-                  justifyContent: 'flex-end',
-                  position: 'relative'
-                }}
-              >
-                {/* Tooltip on bar */}
-                <div style={{
-                  fontSize: '0.8rem',
-                  fontWeight: 800,
-                  color: 'var(--color-dark)',
-                  marginBottom: '8px'
-                }}>
-                  {val}
-                </div>
-
-                {/* Bar element */}
-                <div 
-                  style={{
-                    width: '100%',
-                    maxWidth: '44px',
-                    height: `${heightPercent}%`,
-                    background: item.day === 'Sat' ? 'var(--color-primary)' : 'var(--color-dark)',
-                    border: 'var(--border-dark)',
-                    borderRadius: '6px 6px 0 0',
-                    boxShadow: 'var(--shadow-neo-sm)',
-                    transition: 'all 0.3s ease',
-                    cursor: 'pointer'
-                  }}
-                  onMouseEnter={(e) => e.currentTarget.style.transform = 'scaleY(1.04)'}
-                  onMouseLeave={(e) => e.currentTarget.style.transform = 'scaleY(1)'}
-                />
-
-                {/* Day label */}
-                <span style={{
-                  position: 'absolute',
-                  bottom: '-28px',
-                  fontSize: '0.85rem',
-                  fontWeight: 700,
-                  color: 'var(--color-dark)'
-                }}>
-                  {item.day}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-
-        <div style={{ marginTop: '48px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <span className="pulse-dot" style={{ background: '#2a9d8f' }} />
-            <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--color-dark)' }}>
-              Top Recipient: <strong>Shelter A (520 meals rescued)</strong>
+            <span style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--color-dark)' }}>
+              {impact.successfulRescues > 0
+                ? `${impact.successfulRescues} verified rescue deliveries recorded.`
+                : 'No completed rescues recorded yet. Metrics update automatically after each delivery.'}
             </span>
           </div>
 
@@ -314,10 +239,10 @@ export default function ImpactPage({ onNavigate }) {
             🌍 Greenhouse Gases Prevented
           </h4>
           <p style={{ fontSize: '1.8rem', fontWeight: 900, color: '#2a9d8f' }}>
-            1,075 kg CO₂e
+            {loading ? '—' : `${impact.co2EmissionsPreventedKg.toLocaleString()} kg CO₂e`}
           </p>
           <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)', marginTop: '4px' }}>
-            Equivalent to removing 230 car miles from city roads.
+            Estimated emissions avoided by diverting edible food from landfills.
           </p>
         </div>
 
@@ -326,10 +251,10 @@ export default function ImpactPage({ onNavigate }) {
             💧 Water Footprint Conserved
           </h4>
           <p style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--color-primary)' }}>
-            86,000 Liters
+            {loading ? '—' : `${impact.waterSavedLiters.toLocaleString()} Liters`}
           </p>
           <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)', marginTop: '4px' }}>
-            Embedded water saved across agricultural supply chains.
+            Estimated embedded water saved across agricultural supply chains.
           </p>
         </div>
       </div>

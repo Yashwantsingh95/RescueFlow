@@ -25,6 +25,9 @@ import {
 } from 'lucide-react';
 import { formatCoordinates, calculateDistanceKm } from '../../services/locationService';
 
+// Escape user-controlled strings before inserting into Leaflet HTML icons
+const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
 // Custom Neo-Brutalist Leaflet Marker Icons using L.divIcon
 const createUserIcon = () => L.divIcon({
   className: 'custom-leaflet-pin user-pin',
@@ -48,7 +51,7 @@ const createDriverIcon = (name) => L.divIcon({
     <div style="display: flex; flex-direction: column; align-items: center; cursor: pointer;">
       <div style="background: #0d1321; color: #f0ebd8; font-family: 'Space Grotesk', sans-serif; font-weight: 800; font-size: 10px; padding: 2px 8px; border-radius: 6px; border: 1.5px solid #f0ebd8; white-space: nowrap; box-shadow: 2px 2px 0px #0d1321; margin-bottom: 2px; display: flex; align-items: center; gap: 4px;">
         <span style="display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #2a9d8f;"></span>
-        ${name || 'Driver'}
+        ${escapeHtml(name || 'Driver')}
       </div>
       <div style="width: 38px; height: 38px; background: #1d2d44; border: 2.5px solid #0d1321; border-radius: 8px; display: flex; align-items: center; justify-content: center; box-shadow: 3px 3px 0px #0d1321;">
         <span style="font-size: 20px;">🚐</span>
@@ -65,7 +68,7 @@ const createShelterIcon = (name) => L.divIcon({
   html: `
     <div style="display: flex; flex-direction: column; align-items: center; cursor: pointer;">
       <div style="background: #ffffff; color: #0d1321; font-family: 'Space Grotesk', sans-serif; font-weight: 800; font-size: 10px; padding: 2px 8px; border-radius: 6px; border: 1.5px solid #0d1321; white-space: nowrap; box-shadow: 2px 2px 0px #0d1321; margin-bottom: 2px;">
-        🏠 ${name || 'Shelter'}
+        🏠 ${escapeHtml(name || 'Shelter')}
       </div>
       <div style="width: 38px; height: 38px; background: #e9e3d0; border: 2.5px solid #0d1321; border-radius: 8px; display: flex; align-items: center; justify-content: center; box-shadow: 3px 3px 0px #0d1321;">
         <span style="font-size: 20px;">🏢</span>
@@ -82,7 +85,7 @@ const createDonorIcon = (name) => L.divIcon({
   html: `
     <div style="display: flex; flex-direction: column; align-items: center; cursor: pointer;">
       <div style="background: #ffffff; color: #0d1321; font-family: 'Space Grotesk', sans-serif; font-weight: 800; font-size: 10px; padding: 2px 8px; border-radius: 6px; border: 1.5px solid #0d1321; white-space: nowrap; box-shadow: 2px 2px 0px #0d1321; margin-bottom: 2px;">
-        📍 ${name || 'Pickup Point'}
+        📍 ${escapeHtml(name || 'Pickup Point')}
       </div>
       <div style="width: 38px; height: 38px; background: #3e5c76; border: 2.5px solid #0d1321; border-radius: 8px; display: flex; align-items: center; justify-content: center; box-shadow: 3px 3px 0px #0d1321;">
         <span style="font-size: 20px;">🍲</span>

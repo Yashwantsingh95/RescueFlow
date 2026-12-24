@@ -4,13 +4,16 @@ const axios = require('axios');
 const User = require('../models/User');
 const Shelter = require('../models/Shelter');
 const Driver = require('../models/Driver');
+const { getJwtSecret } = require('../middleware/authMiddleware');
+const { geocodeAddress } = require('../services/mapService');
 
+const ALLOWED_ROLES = ['DONOR', 'SHELTER', 'DRIVER'];
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const generateToken = (userId, role) => {
   return jwt.sign(
     { userId, role },
-    process.env.JWT_SECRET || 'rescueflow_super_secret_jwt_key_2026_amihacks',
+    getJwtSecret(),
     { expiresIn: '30d' }
   );
 };
@@ -25,6 +28,20 @@ exports.register = async (req, res, next) => {
       return res.status(400).json({
         success: false,
         message: 'Please provide name, email, password, and role'
+      });
+    }
+
+    const normalizedRole = String(role).toUpperCase();
+    if (!ALLOWED_ROLES.includes(normalizedRole)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid account role'
+      });
+    }
+    if (String(password).length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 6 characters long'
       });
     }
 
@@ -49,7 +66,7 @@ exports.register = async (req, res, next) => {
       email: email.toLowerCase(),
       password,
       authProvider: 'LOCAL',
-      role: role.toUpperCase(),
+      role: normalizedRole,
       ...(userLocation ? { location: userLocation } : {})
     });
 
@@ -68,12 +85,9 @@ exports.register = async (req, res, next) => {
       await Driver.create({
         userId: user._id,
         name: user.name,
-        phone: '+91 98765 43210',
-        vehicle: 'Hero Electric Eco-Van',
-        location: {
-          type: 'Point',
-          coordinates: [77.2102, 28.6145]
-        },
+        phone: '',
+        vehicle: 'Volunteer Vehicle',
+        ...(userLocation ? { location: userLocation } : {}),
         availability: 'AVAILABLE'
       });
     }
@@ -89,7 +103,9 @@ exports.register = async (req, res, next) => {
         email: user.email,
         role: user.role,
         avatar: user.avatar,
-        location: user.location
+        phone: user.phone || '',
+        location: user.location,
+        profileCompleted: user.profileCompleted !== false
       }
     });
   } catch (error) {
@@ -145,13 +161,63 @@ exports.login = async (req, res, next) => {
   }
 };
 
-// @desc    Google Sign-In / OAuth verification
+const FIREBASE_CERTS_URL = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+let firebaseCertsCache = { certs: null, expiresAt: 0 };
+
+const verifyFirebaseIdToken = async (idToken, projectId) => {
+  const decodedHeader = jwt.decode(idToken, { complete: true });
+  const kid = decodedHeader?.header?.kid;
+  if (!kid || decodedHeader?.header?.alg !== 'RS256') {
+    throw new Error('Invalid Firebase token header');
+  }
+
+  if (!firebaseCertsCache.certs || Date.now() >= firebaseCertsCache.expiresAt) {
+    const certRes = await axios.get(FIREBASE_CERTS_URL, { timeout: 5000 });
+    const maxAgeMatch = /max-age=(\d+)/i.exec(certRes.headers['cache-control'] || '');
+    const ttlMs = (maxAgeMatch ? Number(maxAgeMatch[1]) : 3600) * 1000;
+    firebaseCertsCache = { certs: certRes.data, expiresAt: Date.now() + ttlMs };
+  }
+
+  const cert = firebaseCertsCache.certs[kid];
+  if (!cert) {
+    throw new Error('Unknown Firebase signing key');
+  }
+
+  const payload = jwt.verify(idToken, cert, {
+    algorithms: ['RS256'],
+    issuer: `https://securetoken.google.com/${projectId}`,
+    audience: projectId
+  });
+
+  if (!payload.sub || typeof payload.sub !== 'string' || payload.iat > Math.floor(Date.now() / 1000) + 60) {
+    throw new Error('Invalid Firebase token claims');
+  }
+  if (!payload.email || payload.email_verified === false) {
+    throw new Error('Firebase Google account email is not verified');
+  }
+
+  return {
+    googleId: payload.sub,
+    email: payload.email,
+    name: payload.name || payload.email.split('@')[0],
+    picture: payload.picture || ''
+  };
+};
+
+// @desc    Google Sign-In / Firebase & OAuth verification
 // @route   POST /api/auth/google
 exports.googleAuth = async (req, res, next) => {
   try {
-    const { token: idToken, accessToken, role = 'DONOR', location, isDemo, email: demoEmail, name: demoName } = req.body;
+    const { token: idToken, firebaseIdToken, accessToken, role = 'DONOR', location } = req.body;
+    const normalizedRole = String(role).toUpperCase();
+    if (!ALLOWED_ROLES.includes(normalizedRole)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid account role'
+      });
+    }
 
-    if (!idToken && !accessToken && !isDemo) {
+    if (!firebaseIdToken && !idToken && !accessToken) {
       return res.status(400).json({
         success: false,
         message: 'Google credentials token is required'
@@ -160,14 +226,24 @@ exports.googleAuth = async (req, res, next) => {
 
     let googleData = null;
 
-    // Demo Google token fallback for testing before setting up Google Cloud Console credentials
-    if (isDemo || idToken === 'demo-google-token') {
-      googleData = {
-        googleId: 'google-demo-user-12345',
-        email: (demoEmail || 'google.donor@rescueflow.org').toLowerCase(),
-        name: demoName || 'Google Verified Partner',
-        picture: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&h=120&q=80'
-      };
+    // 0. Firebase Google Sign-In ID token verification (requires FIREBASE_PROJECT_ID)
+    if (firebaseIdToken) {
+      const projectId = process.env.FIREBASE_PROJECT_ID;
+      if (!projectId) {
+        return res.status(500).json({
+          success: false,
+          message: 'FIREBASE_PROJECT_ID is not configured on the backend.'
+        });
+      }
+      try {
+        googleData = await verifyFirebaseIdToken(firebaseIdToken, projectId);
+      } catch (fbErr) {
+        console.warn('[Firebase Auth] ID Token verify failed:', fbErr.message);
+        return res.status(401).json({
+          success: false,
+          message: 'Invalid or expired Firebase Google token'
+        });
+      }
     }
 
     // 1. Try Google OAuth ID token verification
@@ -232,44 +308,164 @@ exports.googleAuth = async (req, res, next) => {
       ]
     });
 
+    let isNewUser = false;
     if (user) {
       // Update Google metadata if not set
       if (!user.googleId) user.googleId = googleData.googleId;
       if (!user.avatar) user.avatar = googleData.picture;
       await user.save();
     } else {
-      // First-time registration with selected role
+      isNewUser = true;
+      const validLocation =
+        location && Array.isArray(location.coordinates) && location.coordinates.length === 2
+          ? {
+              type: 'Point',
+              coordinates: [Number(location.coordinates[0]), Number(location.coordinates[1])],
+              address: location.address || ''
+            }
+          : undefined;
+
+      // First-time Google registration: collect basic details on onboarding screen
       user = await User.create({
         name: googleData.name,
         email: googleData.email.toLowerCase(),
         authProvider: 'GOOGLE',
         googleId: googleData.googleId,
         avatar: googleData.picture,
-        role: role.toUpperCase(),
-        location: location || {
-          type: 'Point',
-          coordinates: [77.2090, 28.6139],
-          address: 'Connaught Place, New Delhi'
-        }
+        phone: '',
+        profileCompleted: false,
+        role: normalizedRole,
+        ...(validLocation ? { location: validLocation } : {})
       });
+    }
 
-      if (user.role === 'SHELTER') {
+    const token = generateToken(user._id, user.role);
+
+    res.json({
+      success: true,
+      token,
+      isNewUser,
+      user: {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        avatar: user.avatar,
+        phone: user.phone || '',
+        location: user.location,
+        profileCompleted: user.profileCompleted !== false
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Complete onboarding profile for new Google sign-ups
+// @route   PATCH /api/auth/onboarding
+// @access  Private
+exports.completeOnboarding = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const { name, role, phone, vehicle, address, latitude, longitude } = req.body;
+    const isInitialOnboarding = user.profileCompleted === false;
+
+    const targetRole = isInitialOnboarding && role
+      ? String(role).toUpperCase()
+      : user.role;
+
+    if (!ALLOWED_ROLES.includes(targetRole)) {
+      return res.status(400).json({ success: false, message: 'Invalid account role' });
+    }
+
+    const cleanName = typeof name === 'string' && name.trim() ? name.trim() : user.name;
+    const cleanPhone = typeof phone === 'string' ? phone.trim() : '';
+    const cleanAddress = typeof address === 'string' ? address.trim() : '';
+    const cleanVehicle = typeof vehicle === 'string' ? vehicle.trim() : '';
+
+    if (targetRole === 'DRIVER' && !cleanPhone) {
+      return res.status(400).json({ success: false, message: 'Phone number is required for drivers' });
+    }
+    if ((targetRole === 'DONOR' || targetRole === 'SHELTER') && !cleanAddress) {
+      return res.status(400).json({ success: false, message: 'Address is required' });
+    }
+
+    // Build location from explicit GPS coords, geocoded address, or existing user location
+    let locationData = user.location;
+    const latNum = Number(latitude);
+    const lngNum = Number(longitude);
+    const hasCoords = latitude !== undefined && longitude !== undefined &&
+      !isNaN(latNum) && !isNaN(lngNum) &&
+      latNum >= -90 && latNum <= 90 && lngNum >= -180 && lngNum <= 180;
+
+    if (hasCoords) {
+      locationData = {
+        type: 'Point',
+        coordinates: [lngNum, latNum],
+        address: cleanAddress || user.location?.address || ''
+      };
+    } else if (cleanAddress) {
+      try {
+        const geo = await geocodeAddress(cleanAddress);
+        locationData = {
+          type: 'Point',
+          coordinates: geo.coordinates,
+          address: cleanAddress
+        };
+      } catch {
+        locationData = {
+          type: 'Point',
+          coordinates: [77.2197, 28.6328],
+          address: cleanAddress
+        };
+      }
+    }
+
+    user.name = cleanName;
+    user.phone = cleanPhone;
+    user.role = targetRole;
+    if (locationData?.coordinates?.length === 2) {
+      user.location = locationData;
+    }
+    user.profileCompleted = true;
+    await user.save();
+
+    if (targetRole === 'SHELTER') {
+      const existingShelter = await Shelter.findOne({ userId: user._id });
+      if (existingShelter) {
+        existingShelter.name = cleanName;
+        if (locationData?.coordinates?.length === 2) existingShelter.location = locationData;
+        await existingShelter.save();
+      } else {
         await Shelter.create({
           userId: user._id,
-          name: user.name,
-          location: user.location,
+          name: cleanName,
+          ...(locationData?.coordinates?.length === 2 ? { location: locationData } : {}),
           capacity: 100,
-          currentOccupancy: 20,
+          currentOccupancy: 0,
           foodPreferences: ['Vegetarian', 'Cooked Meals', 'All'],
           currentNeed: 'HIGH'
         });
-      } else if (user.role === 'DRIVER') {
+      }
+    } else if (targetRole === 'DRIVER') {
+      const existingDriver = await Driver.findOne({ userId: user._id });
+      if (existingDriver) {
+        existingDriver.name = cleanName;
+        existingDriver.phone = cleanPhone;
+        if (cleanVehicle) existingDriver.vehicle = cleanVehicle;
+        if (locationData?.coordinates?.length === 2) existingDriver.location = { ...existingDriver.location, ...locationData };
+        await existingDriver.save();
+      } else {
         await Driver.create({
           userId: user._id,
-          name: user.name,
-          phone: '+91 98765 43210',
-          vehicle: 'Hero Electric Eco-Van',
-          location: user.location,
+          name: cleanName,
+          phone: cleanPhone,
+          vehicle: cleanVehicle || 'Volunteer Vehicle',
+          ...(locationData?.coordinates?.length === 2 ? { location: locationData } : {}),
           availability: 'AVAILABLE'
         });
       }
@@ -286,7 +482,9 @@ exports.googleAuth = async (req, res, next) => {
         email: user.email,
         role: user.role,
         avatar: user.avatar,
-        location: user.location
+        phone: user.phone,
+        location: user.location,
+        profileCompleted: true
       }
     });
   } catch (error) {
@@ -326,15 +524,21 @@ exports.getAuthConfig = (req, res) => {
   });
 };
 
-// @desc    Seed database on demand
+// @desc    Seed database on demand (development only when SEED_DEMO=true)
 // @route   GET /api/auth/seed
 exports.triggerSeed = async (req, res, next) => {
+  if (process.env.NODE_ENV === 'production' || process.env.SEED_DEMO !== 'true') {
+    return res.status(403).json({
+      success: false,
+      message: 'Seeding is disabled in this environment'
+    });
+  }
   try {
     const { seedData } = require('../utils/seeder');
     await seedData();
     res.json({
       success: true,
-      message: 'Demo accounts seeded successfully!'
+      message: 'Seed completed successfully'
     });
   } catch (error) {
     next(error);

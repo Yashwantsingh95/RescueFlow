@@ -87,13 +87,13 @@ exports.updateLocation = async (req, res, next) => {
       }
     }
 
-    // Broadcast live location event globally to map clients
+    // Broadcast only to authorized rooms (never leak driver GPS globally)
     const io = getIO();
     if (io) {
       if (user.role === 'DRIVER') {
-        io.emit('driver:location_updated', locationPayload);
+        io.to(`user:${user._id}`).emit('driver:location_updated', locationPayload);
       } else {
-        io.emit('user:location_updated', locationPayload);
+        io.to(`user:${user._id}`).emit('user:location_updated', locationPayload);
       }
     }
 

@@ -25,24 +25,9 @@ export default function MatchingPage({ donation, onNavigate, onMatchConfirmed })
           setError(res.message || 'No available shelter found in range.');
         }
       } catch (err) {
-        console.warn('Real matching API notice:', err.message);
-        // Fallback default shelter if offline
-        setMatchData({
-          shelterId: 'shelter-1',
-          shelterName: 'Shelter A (Hope Foundation)',
-          distance: 2.1,
-          estimatedMinutes: 8,
-          availableCapacity: 85,
-          currentNeed: 'HIGH',
-          score: 88,
-          reasons: [
-            '2.1 km away (~8 mins drive)',
-            'Shelter has capacity for 85 meals',
-            'Accepts prepared vegetarian meals',
-            'High urgency meal demand',
-            'Food safely usable for 2 hours'
-          ]
-        });
+        console.warn('Matching API error:', err.message);
+        setError(err.message || 'Unable to find a matching shelter right now.');
+        setMatchData(null);
       } finally {
         setLoading(false);
       }

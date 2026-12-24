@@ -10,11 +10,13 @@ const connectDB = async () => {
       // Automatic fallback to embedded MongoDB memory server for instant zero-config launch!
       try {
         const { MongoMemoryServer } = require('mongodb-memory-server');
-        mongoServer = await MongoMemoryServer.create();
+        mongoServer = await MongoMemoryServer.create({
+          instance: { launchTimeout: 60000 }
+        });
         mongoUri = mongoServer.getUri();
         console.log(`[DB] Using embedded MongoDB instance: ${mongoUri}`);
       } catch (err) {
-        console.warn(`[DB] MongoMemoryServer notice: falling back to localhost`);
+        console.warn(`[DB] MongoMemoryServer notice (${err.message}): falling back to localhost`);
         mongoUri = 'mongodb://127.0.0.1:27017/rescueflow';
       }
     }

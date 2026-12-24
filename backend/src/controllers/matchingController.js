@@ -18,6 +18,14 @@ exports.findMatch = async (req, res, next) => {
       });
     }
 
+    const donation = await Donation.findById(donationId);
+    if (!donation) {
+      return res.status(404).json({ success: false, message: 'Donation not found' });
+    }
+    if (donation.donorId.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Not authorized to modify this donation' });
+    }
+
     const result = await findBestShelterMatch(donationId, excludedShelterIds || []);
 
     if (!result.success) {
@@ -47,6 +55,9 @@ exports.confirmMatch = async (req, res, next) => {
     const donation = await Donation.findById(donationId);
     if (!donation) {
       return res.status(404).json({ success: false, message: 'Donation not found' });
+    }
+    if (donation.donorId.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Not authorized to confirm match for this donation' });
     }
 
     const shelter = await Shelter.findById(shelterId);

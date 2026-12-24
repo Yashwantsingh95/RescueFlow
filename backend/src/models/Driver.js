@@ -12,11 +12,11 @@ const driverSchema = new mongoose.Schema({
   },
   phone: {
     type: String,
-    default: '+91 98765 43210'
+    default: ''
   },
   vehicle: {
     type: String,
-    default: 'Hero Electric Eco-Van (DL-01-EV-4289)'
+    default: 'Volunteer Vehicle'
   },
   location: {
     type: {

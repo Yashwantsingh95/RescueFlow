@@ -19,6 +19,7 @@ import StatCard from '../components/ui/StatCard';
 export default function DriverDashboardPage({ tab = 'dashboard', onNavigate, onSelectDonation }) {
   const [driverData, setDriverData] = useState(null);
   const [requests, setRequests] = useState([]);
+  const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState('');
   const [isAvailable, setIsAvailable] = useState(true);
@@ -28,16 +29,19 @@ export default function DriverDashboardPage({ tab = 'dashboard', onNavigate, onS
   const loadData = async () => {
     setLoading(true);
     try {
-      const dash = await api.drivers.getDashboard();
+      const [dash, reqs, hist] = await Promise.all([
+        api.drivers.getDashboard(),
+        api.drivers.getRequests(),
+        api.drivers.getHistory()
+      ]);
       setDriverData(dash);
       if (dash?.driver?.availability) {
-        setIsAvailable(dash.driver.availability === 'AVAILABLE');
+        setIsAvailable(dash.driver.availability !== 'OFFLINE');
       }
-
-      const reqs = await api.drivers.getRequests();
       setRequests(reqs.requests || []);
+      setHistory(hist.history || []);
     } catch (err) {
-      console.warn('Driver load fallback:', err.message);
+      console.warn('Driver load error:', err.message);
     } finally {
       setLoading(false);
     }
@@ -99,24 +103,28 @@ export default function DriverDashboardPage({ tab = 'dashboard', onNavigate, onS
     }
   };
 
-  const toggleAvailability = () => {
-    const nextState = !isAvailable;
-    setIsAvailable(nextState);
-    setStatusMessage(`Status switched to ${nextState ? 'ONLINE & READY' : 'OFFLINE'}`);
-    setTimeout(() => setStatusMessage(''), 3000);
+  const toggleAvailability = async () => {
+    const nextAvailability = isAvailable ? 'OFFLINE' : 'AVAILABLE';
+    try {
+      await api.drivers.updateAvailability(nextAvailability);
+      setIsAvailable(nextAvailability === 'AVAILABLE');
+      setStatusMessage(`Status switched to ${nextAvailability === 'AVAILABLE' ? 'ONLINE & READY' : 'OFFLINE'}`);
+      setTimeout(() => setStatusMessage(''), 3000);
+    } catch (err) {
+      alert(`Unable to update availability: ${err.message}`);
+    }
   };
 
   const driver = driverData?.driver || {
-    name: currentUser?.name || 'Rahul (Volunteer Express)',
-    vehicle: 'Hero Electric Eco-Van (DL-01-EV-4289)',
+    name: currentUser?.name || 'Driver',
+    vehicle: 'Not specified',
     availability: isAvailable ? 'AVAILABLE' : 'OFFLINE',
-    phone: '+91 98765 43210',
-    rating: 4.95
+    phone: 'Not provided'
   };
 
-  const activeRescues = requests.filter(r => ['ACCEPTED', 'ASSIGNED', 'PICKED_UP', 'ON_THE_WAY'].includes(r.status));
-  const pendingRequests = requests.filter(r => r.status === 'MATCHED' || r.status === 'POSTED');
-  const deliveredRescues = requests.filter(r => r.status === 'DELIVERED');
+  const pendingRequests = requests.filter(r => !r.driverId && ['ACCEPTED', 'MATCHED', 'POSTED'].includes(r.status));
+  const activeRescues = requests.filter(r => r.driverId && ['ACCEPTED', 'ASSIGNED', 'PICKED_UP', 'ON_THE_WAY'].includes(r.status));
+  const deliveredRescues = history;
 
   let displayedMissions = requests;
   if (tab === 'requests') displayedMissions = pendingRequests;
@@ -220,14 +228,14 @@ export default function DriverDashboardPage({ tab = 'dashboard', onNavigate, onS
           subtext="Ready for dispatch"
         />
         <StatCard
-          value={driverData?.stats?.completedCount ?? (14 + deliveredRescues.length)}
+          value={driverData?.stats?.completedRescues ?? deliveredRescues.length}
           label="Completed Deliveries"
           subtext="Safe food handovers"
         />
         <StatCard
-          value="4.95 ★"
-          label="Driver Score"
-          subtext="On-time rating"
+          value={isAvailable ? (driverData?.stats?.availability === 'BUSY' ? 'BUSY' : 'AVAILABLE') : 'OFFLINE'}
+          label="Dispatch Status"
+          subtext={isAvailable ? 'Ready for pickup alerts' : 'Not receiving dispatches'}
         />
       </div>
 
@@ -287,7 +295,7 @@ export default function DriverDashboardPage({ tab = 'dashboard', onNavigate, onS
 
                   {/* Primary Action Buttons */}
                   <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                    {(req.status === 'MATCHED' || req.status === 'POSTED') && (
+                    {(!req.driverId && ['ACCEPTED', 'MATCHED', 'POSTED'].includes(req.status)) && (
                       <button
                         onClick={() => handleAcceptRequest(req._id)}
                         className="neo-btn neo-btn-dark"
@@ -298,7 +306,7 @@ export default function DriverDashboardPage({ tab = 'dashboard', onNavigate, onS
                       </button>
                     )}
 
-                    {(req.status === 'ACCEPTED' || req.status === 'ASSIGNED') && (
+                    {(req.driverId && (req.status === 'ACCEPTED' || req.status === 'ASSIGNED')) && (
                       <button
                         onClick={() => handleConfirmPickup(req._id)}
                         className="neo-btn neo-btn-dark"
@@ -349,7 +357,7 @@ export default function DriverDashboardPage({ tab = 'dashboard', onNavigate, onS
                       Pickup Point (Donor)
                     </div>
                     <div style={{ fontWeight: 800, fontSize: '1rem', marginTop: '2px' }}>
-                      {req.donorId?.name || 'ABC Restaurant'}
+                      {req.donorId?.name || 'Food Donor'}
                     </div>
                     <div style={{ fontSize: '0.85rem', color: 'var(--color-muted)' }}>
                       {req.pickupLocation?.address || 'Connaught Place, New Delhi'}

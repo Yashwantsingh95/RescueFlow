@@ -211,7 +211,7 @@ export default function LiveNetworkMapPage({ onNavigate }) {
               Real Logistics Privacy & Geo-Encryption Active
             </div>
             <div style={{ fontSize: '0.82rem', color: 'var(--color-muted)' }}>
-              Coordinates are validated and stored using MongoDB 2dsphere indexing. Precise driver tracking is strictly restricted to assigned active rescue participants.
+              Location data is securely validated. Precise driver tracking is strictly restricted to assigned active rescue participants.
             </div>
           </div>
         </div>

@@ -13,7 +13,6 @@ import {
   User,
   Truck
 } from 'lucide-react';
-import { donorProfile } from '../data/mockData';
 import { getCurrentUser, api } from '../services/api';
 
 export default function ProfilePage({ onNavigate, onLogout }) {
@@ -22,9 +21,9 @@ export default function ProfilePage({ onNavigate, onLogout }) {
 
   const [profile, setProfile] = useState({
     name: activeUser?.name || 'Verified User',
-    email: activeUser?.email || 'user@rescueflow.com',
-    contact: '+91 98765 43210',
-    address: activeUser?.location?.address || 'Connaught Place, New Delhi',
+    email: activeUser?.email || '',
+    contact: activeUser?.phone || '',
+    address: activeUser?.location?.address || '',
     avatar: activeUser?.name ? activeUser.name.charAt(0).toUpperCase() : 'U'
   });
   const [saved, setSaved] = useState(false);

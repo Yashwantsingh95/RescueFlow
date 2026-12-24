@@ -20,8 +20,9 @@ export default function DeliveryModal({ isOpen, onClose, onViewImpact, donation 
 
   if (!isOpen) return null;
 
-  const meals = donation?.quantity || 40;
-  const foodType = donation?.foodType || 'Veg Biryani';
+  const meals = donation?.quantity || 0;
+  const donorName = donation?.donor || donation?.donorId?.name || 'Donor';
+  const shelterName = donation?.shelter?.name || donation?.shelterId?.name || 'Shelter';
 
   return (
     <div style={{
@@ -133,7 +134,7 @@ export default function DeliveryModal({ isOpen, onClose, onViewImpact, donation 
           margin: '0 auto 24px auto',
           lineHeight: 1.5
         }}>
-          Successfully handed over from <strong>ABC Restaurant</strong> to <strong>Shelter A</strong>. Thank you for making a real difference today!
+          Successfully handed over from <strong>{donorName}</strong> to <strong>{shelterName}</strong>. Thank you for making a real difference today!
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

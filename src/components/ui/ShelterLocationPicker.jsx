@@ -212,9 +212,12 @@ export default function ShelterLocationPicker({
       setMapCenter([lat, lng]);
       setMapZoom(16);
       setIsReverseGeocoding(true);
-
-      const res = await api.locations.reverse(lat, lng);
-      setSelectedAddress(res.address || `Device Location (${lat.toFixed(5)}, ${lng.toFixed(5)})`);
+      try {
+        const res = await api.locations.reverse(lat, lng);
+        setSelectedAddress(res.address || `Device Location (${lat.toFixed(5)}, ${lng.toFixed(5)})`);
+      } catch {
+        setSelectedAddress(`Device Location (${lat.toFixed(5)}, ${lng.toFixed(5)})`);
+      }
     } catch (err) {
       setErrorMessage(`GPS Notice: ${err.message}. You can still search for an address or click anywhere on the map.`);
     } finally {

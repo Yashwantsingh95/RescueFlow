@@ -87,7 +87,7 @@ export default function LandingPage({ onNavigate }) {
               </button>
             </div>
 
-            {/* Impact Statistics Row */}
+            {/* Platform Highlights Row */}
             <div style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(3, 1fr)',
@@ -103,10 +103,10 @@ export default function LandingPage({ onNavigate }) {
                   color: 'var(--color-dark)',
                   lineHeight: 1
                 }}>
-                  1.2M
+                  2–6h
                 </div>
                 <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-muted)', marginTop: '4px' }}>
-                  Meals Rescued
+                  Safe Rescue Window
                 </div>
               </div>
 
@@ -118,10 +118,10 @@ export default function LandingPage({ onNavigate }) {
                   color: 'var(--color-dark)',
                   lineHeight: 1
                 }}>
-                  430T
+                  3
                 </div>
                 <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-muted)', marginTop: '4px' }}>
-                  Food Diverted
+                  Connected Portals
                 </div>
               </div>
 
@@ -133,10 +133,10 @@ export default function LandingPage({ onNavigate }) {
                   color: 'var(--color-dark)',
                   lineHeight: 1
                 }}>
-                  28K
+                  Live
                 </div>
                 <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-muted)', marginTop: '4px' }}>
-                  Successful Rescues
+                  GPS Route Tracking
                 </div>
               </div>
             </div>
@@ -172,8 +172,8 @@ export default function LandingPage({ onNavigate }) {
             </div>
 
             {/* Stylized Hero Map Card */}
-            <div 
-              className="neo-card" 
+            <div
+              className="neo-card"
               style={{
                 background: '#e9e3ce',
                 padding: '24px',
@@ -203,20 +203,20 @@ export default function LandingPage({ onNavigate }) {
                 <path d="M 0 180 L 340 180" stroke="#0d1321" strokeWidth="2" strokeDasharray="4 6" />
 
                 {/* Route Path connecting Restaurant -> Driver -> Shelter */}
-                <path 
-                  d="M 120 120 Q 230 180, 240 220 T 380 340" 
-                  fill="none" 
-                  stroke="#0d1321" 
-                  strokeWidth="8" 
-                  strokeLinecap="round" 
+                <path
+                  d="M 120 120 Q 230 180, 240 220 T 380 340"
+                  fill="none"
+                  stroke="#0d1321"
+                  strokeWidth="8"
+                  strokeLinecap="round"
                 />
-                <path 
-                  d="M 120 120 Q 230 180, 240 220 T 380 340" 
-                  fill="none" 
-                  stroke="#3e5c76" 
-                  strokeWidth="4" 
-                  strokeLinecap="round" 
-                  className="anim-route-line" 
+                <path
+                  d="M 120 120 Q 230 180, 240 220 T 380 340"
+                  fill="none"
+                  stroke="#3e5c76"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  className="anim-route-line"
                 />
 
                 {/* Restaurant Landmark */}
@@ -279,15 +279,15 @@ export default function LandingPage({ onNavigate }) {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <span className="pulse-dot" style={{ background: '#2a9d8f' }} />
                   <span style={{ fontSize: '0.85rem', fontWeight: 700 }}>
-                    Active Network: <strong>14 Shelters Ready</strong>
+                    Real-Time Network: <strong>Verified Shelters Connected</strong>
                   </span>
                 </div>
                 <button
-                  onClick={() => onNavigate('donor-dashboard')}
+                  onClick={() => onNavigate('signup')}
                   className="neo-btn neo-btn-dark"
                   style={{ padding: '6px 14px', fontSize: '0.8rem' }}
                 >
-                  Live Demo →
+                  Get Started →
                 </button>
               </div>
             </div>
@@ -444,8 +444,8 @@ export default function LandingPage({ onNavigate }) {
         margin: '64px auto',
         padding: '0 24px'
       }}>
-        <div 
-          className="neo-card" 
+        <div
+          className="neo-card"
           style={{
             background: 'var(--color-dark)',
             color: '#ffffff',
@@ -458,10 +458,6 @@ export default function LandingPage({ onNavigate }) {
             position: 'relative'
           }}
         >
-          <span className="neo-badge neo-badge-matched" style={{ marginBottom: '16px', fontSize: '0.85rem' }}>
-            AMIHACKS 2026 INITIATIVE
-          </span>
-
           <h2 style={{
             fontFamily: "'Space Grotesk', sans-serif",
             fontSize: 'clamp(2rem, 4vw, 3rem)',
@@ -512,7 +508,7 @@ export default function LandingPage({ onNavigate }) {
           </div>
 
           <div style={{ fontSize: '0.85rem' }}>
-            Surplus-to-Shelter: Real-Time Food Rescue Routing • AmiHacks Hackathon
+            Surplus-to-Shelter: Real-Time Food Rescue Routing
           </div>
 
           <div style={{ display: 'flex', gap: '16px', fontSize: '0.85rem' }}>

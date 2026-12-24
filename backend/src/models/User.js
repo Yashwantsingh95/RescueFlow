@@ -48,6 +48,14 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  phone: {
+    type: String,
+    default: ''
+  },
+  profileCompleted: {
+    type: Boolean,
+    default: true
+  },
   role: {
     type: String,
     enum: ['DONOR', 'SHELTER', 'DRIVER'],

@@ -85,6 +85,19 @@ export const api = {
       }
       return data;
     },
+    completeOnboarding: async (profileData) => {
+      const data = await request('/auth/onboarding', {
+        method: 'PATCH',
+        body: JSON.stringify(profileData)
+      });
+      if (data.token) {
+        setToken(data.token);
+      }
+      if (data.user) {
+        setCurrentUser(data.user);
+      }
+      return data;
+    },
     me: async () => request('/auth/me'),
     getConfig: async () => request('/auth/config'),
     seed: async () => request('/auth/seed'),
@@ -188,6 +201,10 @@ export const api = {
     updateLocation: async (lat, lng, extra = {}) => request('/drivers/location', {
       method: 'PATCH',
       body: JSON.stringify({ lat, lng, ...extra })
+    }),
+    updateAvailability: async (availability) => request('/drivers/availability', {
+      method: 'PATCH',
+      body: JSON.stringify({ availability })
     }),
     getHistory: async () => request('/drivers/history')
   },

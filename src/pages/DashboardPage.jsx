@@ -16,10 +16,10 @@ import StatCard from '../components/ui/StatCard';
 import NotificationDropdown from '../components/ui/NotificationDropdown';
 import { getCurrentUser } from '../services/api';
 
-export default function DashboardPage({ donations, stats, onNavigate, onSelectDonation }) {
-  const activeDonation = donations.find(d => d.id === 'DON-1024') || donations[0];
-  const user = getCurrentUser() || { name: 'ABC Restaurant' };
-  const userInitial = user.name ? user.name.charAt(0).toUpperCase() : 'A';
+export default function DashboardPage({ donations = [], stats, onNavigate, onSelectDonation }) {
+  const activeDonation = donations.find(d => !['DELIVERED', 'CANCELLED', 'EXPIRED'].includes(d.status)) || null;
+  const user = getCurrentUser() || { name: 'Partner' };
+  const userInitial = user.name ? user.name.charAt(0).toUpperCase() : 'P';
 
   return (
     <div style={{ padding: '32px 36px', maxWidth: '1400px', margin: '0 auto' }} className="page-container">
@@ -41,7 +41,7 @@ export default function DashboardPage({ donations, stats, onNavigate, onSelectDo
             lineHeight: 1.15
           }}>
             Good evening, <br />
-            {user.name || 'ABC Restaurant'} <span style={{ display: 'inline-block' }}>👋</span>
+            {user.name || 'Partner'} <span style={{ display: 'inline-block' }}>👋</span>
           </h1>
           <p style={{
             fontSize: '1rem',
@@ -215,18 +215,34 @@ export default function DashboardPage({ donations, stats, onNavigate, onSelectDo
           >
             {/* Left: Food Photo + Details */}
             <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
-              <img
-                src={activeDonation.image}
-                alt={activeDonation.foodType}
-                style={{
-                  width: '120px',
-                  height: '110px',
+              {activeDonation.image ? (
+                <img
+                  src={activeDonation.image}
+                  alt={activeDonation.foodType}
+                  style={{
+                    width: '120px',
+                    height: '110px',
+                    borderRadius: '12px',
+                    border: 'var(--border-dark)',
+                    objectFit: 'cover',
+                    boxShadow: 'var(--shadow-neo-sm)'
+                  }}
+                />
+              ) : (
+                <div style={{
+                  width: '88px',
+                  height: '88px',
                   borderRadius: '12px',
                   border: 'var(--border-dark)',
-                  objectFit: 'cover',
-                  boxShadow: 'var(--shadow-neo-sm)'
-                }}
-              />
+                  background: 'var(--color-bg)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}>
+                  <Utensils size={32} color="var(--color-primary)" />
+                </div>
+              )}
 
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
@@ -279,33 +295,49 @@ export default function DashboardPage({ donations, stats, onNavigate, onSelectDo
               borderRadius: '10px'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <img
-                  src={activeDonation.driver?.avatar}
-                  alt={activeDonation.driver?.name}
-                  style={{
+                {activeDonation.driver?.avatar ? (
+                  <img
+                    src={activeDonation.driver.avatar}
+                    alt={activeDonation.driver.name}
+                    style={{
+                      width: '46px',
+                      height: '46px',
+                      borderRadius: '50%',
+                      border: 'var(--border-dark)',
+                      objectFit: 'cover'
+                    }}
+                  />
+                ) : (
+                  <div style={{
                     width: '46px',
                     height: '46px',
                     borderRadius: '50%',
                     border: 'var(--border-dark)',
-                    objectFit: 'cover'
-                  }}
-                />
+                    background: '#ffffff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}>
+                    <Truck size={20} color="var(--color-dark)" />
+                  </div>
+                )}
                 <div>
                   <h4 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--color-dark)' }}>
-                    {activeDonation.driver?.name}
+                    {activeDonation.driver?.name || 'Driver Pending'}
                   </h4>
                   <p style={{ fontSize: '0.8rem', color: 'var(--color-muted)', fontWeight: 600 }}>
-                    {activeDonation.driver?.statusText || 'On the way'}
+                    {activeDonation.driver?.statusText || activeDonation.status.replace(/_/g, ' ')}
                   </p>
                 </div>
               </div>
 
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--color-dark)' }}>
-                  {activeDonation.driver?.eta || '8 min away'}
+                  {activeDonation.driver?.eta || '—'}
                 </div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--color-muted)', fontWeight: 600 }}>
-                  {activeDonation.driver?.distanceRemaining || '2.4 km'}
+                  {activeDonation.driver?.distanceRemaining || ''}
                 </div>
               </div>
             </div>
@@ -373,6 +405,25 @@ export default function DashboardPage({ donations, stats, onNavigate, onSelectDo
         </div>
 
         <div style={{ overflowX: 'auto' }}>
+          {donations.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '48px 20px', color: 'var(--color-muted)' }}>
+              <Utensils size={32} style={{ margin: '0 auto 12px', opacity: 0.5 }} />
+              <p style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--color-dark)', marginBottom: '6px' }}>
+                No donations yet
+              </p>
+              <p style={{ fontSize: '0.9rem', marginBottom: '18px' }}>
+                Post your first surplus food donation to match with a nearby shelter.
+              </p>
+              <button
+                onClick={() => onNavigate('/donor/create')}
+                className="neo-btn neo-btn-dark"
+                style={{ padding: '10px 18px', fontSize: '0.9rem' }}
+              >
+                <Plus size={16} strokeWidth={3} />
+                <span>Create Donation</span>
+              </button>
+            </div>
+          ) : (
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
               <tr style={{ borderBottom: '2px solid var(--color-dark)' }}>
@@ -410,9 +461,9 @@ export default function DashboardPage({ donations, stats, onNavigate, onSelectDo
                   </td>
                   <td style={{ padding: '16px 14px' }}>
                     <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
-                      {d.shelter ? d.shelter.name : <span style={{ color: 'var(--color-muted)' }}>Matching in progress...</span>}
+                      <span>{d.shelter ? d.shelter.name : <span style={{ color: 'var(--color-muted)' }}>Matching in progress...</span>}</span>
                     </div>
-                    {d.shelter && (
+                    {d.shelter?.distance && (
                       <div style={{ fontSize: '0.75rem', color: 'var(--color-muted)' }}>{d.shelter.distance}</div>
                     )}
                   </td>
@@ -462,6 +513,7 @@ export default function DashboardPage({ donations, stats, onNavigate, onSelectDo
               ))}
             </tbody>
           </table>
+          )}
         </div>
       </div>
     </div>

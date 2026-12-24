@@ -1,29 +1,32 @@
 const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
 const Notification = require('../models/Notification');
+const { getJwtSecret } = require('../middleware/authMiddleware');
 
 let io = null;
 
-function initSocketServer(httpServer) {
+function initSocketServer(httpServer, allowedOrigins = []) {
   io = new Server(httpServer, {
     cors: {
-      origin: '*',
+      origin: allowedOrigins.length ? allowedOrigins : true,
+      credentials: true,
       methods: ['GET', 'POST', 'PATCH']
     }
   });
 
   io.use((socket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.split(' ')[1];
-    if (token) {
-      try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'rescueflow_super_secret_jwt_key_2026_amihacks');
-        socket.userId = decoded.userId;
-        socket.userRole = decoded.role;
-      } catch (err) {
-        console.warn('[Socket Auth] Invalid token on connection');
-      }
+    if (!token) {
+      return next(new Error('Authentication required'));
     }
-    next();
+    try {
+      const decoded = jwt.verify(token, getJwtSecret());
+      socket.userId = decoded.userId;
+      socket.userRole = decoded.role;
+      next();
+    } catch (err) {
+      next(new Error('Invalid or expired token'));
+    }
   });
 
   io.on('connection', (socket) => {
@@ -31,10 +34,37 @@ function initSocketServer(httpServer) {
       socket.join(`user:${socket.userId}`);
     }
 
-    // Join rescue specific tracking channel
-    socket.on('join:rescue', (rescueId) => {
-      if (rescueId) {
-        socket.join(`rescue:${rescueId}`);
+    // Join rescue specific tracking channel (only authorized participants)
+    socket.on('join:rescue', async (rescueId) => {
+      if (!rescueId || !socket.userId) return;
+      try {
+        const Rescue = require('../models/Rescue');
+        const Donation = require('../models/Donation');
+        const mongoose = require('mongoose');
+        if (!mongoose.Types.ObjectId.isValid(rescueId)) return;
+
+        const uid = socket.userId.toString();
+        let allowed = false;
+        const rescue = await Rescue.findById(rescueId).populate('shelterId', 'userId').populate('driverId', 'userId');
+        if (rescue) {
+          allowed =
+            rescue.donorId?.toString() === uid ||
+            rescue.shelterId?.userId?.toString() === uid ||
+            rescue.driverId?.userId?.toString() === uid;
+        } else {
+          const donation = await Donation.findById(rescueId).populate('shelterId', 'userId').populate('driverId', 'userId');
+          if (donation) {
+            allowed =
+              donation.donorId?.toString() === uid ||
+              donation.shelterId?.userId?.toString() === uid ||
+              donation.driverId?.userId?.toString() === uid;
+          }
+        }
+        if (allowed) {
+          socket.join(`rescue:${rescueId}`);
+        }
+      } catch (err) {
+        console.warn('[Socket Room] Join denied:', err.message);
       }
     });
 
@@ -65,13 +95,19 @@ async function emitRescueEvent(eventName, payload, options = {}) {
 
   const { rescueId, targetUserIds = [], notificationData = null } = options;
 
-  // Broadcast to rescue room if applicable
+  // Broadcast to rescue room if applicable; never leak private location events globally
   if (rescueId) {
     io.to(`rescue:${rescueId}`).emit(eventName, payload);
   }
-
-  // Also emit globally / to relevant users
-  io.emit(eventName, payload);
+  const isPrivateLocation = eventName === 'driver:location_updated';
+  if (!isPrivateLocation) {
+    for (const uId of targetUserIds) {
+      if (uId) io.to(`user:${uId}`).emit(eventName, payload);
+    }
+    if (!rescueId && targetUserIds.length === 0) {
+      io.emit(eventName, payload);
+    }
+  }
 
   // Create persistent notifications for target users
   if (notificationData && targetUserIds.length > 0) {

@@ -39,7 +39,7 @@ exports.createDonation = async (req, res, next) => {
     let locationData = {
       type: 'Point',
       coordinates: [77.2197, 28.6328],
-      address: 'ABC Restaurant, Connaught Place, New Delhi'
+      address: 'Pickup Point'
     };
 
     if (pickupLocation && typeof pickupLocation === 'object' && pickupLocation.coordinates) {
@@ -138,13 +138,26 @@ exports.getDonationById = async (req, res, next) => {
   try {
     const donation = await Donation.findById(req.params.id)
       .populate('donorId', 'name email location')
-      .populate('shelterId', 'name location capacity currentNeed currentOccupancy')
-      .populate('driverId', 'name phone vehicle location');
+      .populate('shelterId', 'name location capacity currentNeed currentOccupancy userId')
+      .populate('driverId', 'name phone vehicle location userId');
 
     if (!donation) {
       return res.status(404).json({
         success: false,
         message: 'Donation not found'
+      });
+    }
+
+    const uid = req.user._id.toString();
+    const isAllowed =
+      donation.donorId?._id?.toString() === uid ||
+      donation.shelterId?.userId?.toString() === uid ||
+      donation.driverId?.userId?.toString() === uid ||
+      (req.user.role === 'SHELTER' && donation.status === 'POSTED');
+    if (!isAllowed) {
+      return res.status(403).json({
+        success: false,
+        message: 'Not authorized to view this donation'
       });
     }
 

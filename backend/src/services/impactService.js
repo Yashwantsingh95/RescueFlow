@@ -26,17 +26,12 @@ async function calculateImpact(filter = {}) {
     }
   }
 
-  // Baseline mock offsets if fresh DB to ensure beautiful hackathon presentation
-  const baseMeals = 240;
-  const baseKg = 320;
-  const baseRescues = 18;
-
   return {
-    mealsRescued: mealsRescued + baseMeals,
-    foodDivertedKg: foodDivertedKg + baseKg,
-    successfulRescues: successfulRescues + baseRescues,
-    co2EmissionsPreventedKg: Math.round((foodDivertedKg + baseKg) * 2.5),
-    waterSavedLiters: Math.round((mealsRescued + baseMeals) * 65)
+    mealsRescued,
+    foodDivertedKg,
+    successfulRescues,
+    co2EmissionsPreventedKg: Math.round(foodDivertedKg * 2.5),
+    waterSavedLiters: Math.round(mealsRescued * 65)
   };
 }
 

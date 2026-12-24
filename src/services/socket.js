@@ -16,9 +16,9 @@ const SOCKET_URL = getSocketUrl();
 let socket = null;
 
 export const initSocket = () => {
-  if (socket) return socket;
-
   const token = getToken();
+  if (!token) return null;
+  if (socket) return socket;
 
   socket = io(SOCKET_URL, {
     auth: { token },
@@ -57,5 +57,12 @@ export const leaveRescueRoom = (rescueId) => {
   const s = getSocket();
   if (s && rescueId) {
     s.emit('leave:rescue', rescueId);
+  }
+};
+
+export const disconnectSocket = () => {
+  if (socket) {
+    socket.disconnect();
+    socket = null;
   }
 };

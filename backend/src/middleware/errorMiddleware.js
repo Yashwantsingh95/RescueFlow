@@ -32,9 +32,12 @@ const errorHandler = (err, req, res, next) => {
   }
 
   const statusCode = res.statusCode !== 200 ? res.statusCode : 500;
+  const message = statusCode === 500 && process.env.NODE_ENV === 'production'
+    ? 'Internal Server Error'
+    : (error.message || 'Internal Server Error');
   res.status(statusCode).json({
     success: false,
-    message: error.message || 'Internal Server Error'
+    message
   });
 };
 

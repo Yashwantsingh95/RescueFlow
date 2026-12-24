@@ -7,6 +7,7 @@ const {
   confirmPickup,
   confirmDelivery,
   updateLocation,
+  updateAvailability,
   getHistory
 } = require('../controllers/driverController');
 const { protect } = require('../middleware/authMiddleware');
@@ -20,6 +21,7 @@ router.post('/requests/:id/accept', acceptRequest);
 router.patch('/requests/:id/pickup', confirmPickup);
 router.patch('/requests/:id/delivery', confirmDelivery);
 router.patch('/location', updateLocation);
+router.patch('/availability', updateAvailability);
 router.get('/history', getHistory);
 
 module.exports = router;

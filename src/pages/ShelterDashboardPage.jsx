@@ -394,7 +394,7 @@ export default function ShelterDashboardPage({ tab = 'dashboard', onNavigate, on
           subtext="En route to your facility"
         />
         <StatCard
-          value={shelterData?.stats?.totalReceived ?? 18}
+          value={shelterData?.stats?.totalReceived ?? 0}
           label="Rescues Received"
           subtext="Meals safely distributed"
         />
@@ -531,7 +531,7 @@ export default function ShelterDashboardPage({ tab = 'dashboard', onNavigate, on
                         </div>
 
                         <div style={{ fontSize: '0.8rem', color: 'var(--color-muted)', marginTop: '4px' }}>
-                          Donor: <strong>{d.donorId?.name || 'ABC Restaurant'}</strong> • Pickup: {d.pickupLocation?.address || 'Connaught Place'}
+                          Donor: <strong>{d.donorId?.name || 'Food Donor'}</strong> • Pickup: {d.pickupLocation?.address || 'Pickup Point'}
                         </div>
                       </div>
                     </div>

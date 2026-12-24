@@ -36,10 +36,18 @@ exports.getRescueTracking = async (req, res, next) => {
     if (!rescue && isValidId) {
       const donation = await Donation.findById(id)
         .populate('donorId', 'name location email')
-        .populate('shelterId', 'name location capacity')
-        .populate('driverId', 'name phone vehicle location availability');
+        .populate('shelterId', 'name location capacity userId')
+        .populate('driverId', 'name phone vehicle location availability userId');
 
       if (donation) {
+        const uid = req.user._id.toString();
+        const isAllowed =
+          donation.donorId?._id?.toString() === uid ||
+          donation.shelterId?.userId?.toString() === uid ||
+          donation.driverId?.userId?.toString() === uid;
+        if (!isAllowed) {
+          return res.status(403).json({ success: false, message: 'Not authorized to view this rescue' });
+        }
         const originCoords = donation.driverId?.location?.coordinates || 
                              donation.pickupLocation?.coordinates || 
                              donation.donorId?.location?.coordinates;
@@ -97,27 +105,15 @@ exports.getRescueTracking = async (req, res, next) => {
       }
     }
 
-    // 3. Fallback: If not found or ID is demo string (e.g. DON-1024), fetch latest active rescue
-    if (!rescue) {
-      rescue = await Rescue.findOne({ status: { $ne: 'DELIVERED' } })
-        .sort({ createdAt: -1 })
-        .populate('donationId')
-        .populate('donorId', 'name location email')
-        .populate('shelterId', 'name location capacity')
-        .populate('driverId', 'name phone vehicle location availability');
-
-      if (!rescue) {
-        rescue = await Rescue.findOne()
-          .sort({ createdAt: -1 })
-          .populate('donationId')
-          .populate('donorId', 'name location email')
-          .populate('shelterId', 'name location capacity')
-          .populate('driverId', 'name phone vehicle location availability');
-      }
-    }
-
     if (!rescue) {
       return res.status(404).json({ success: false, message: 'Rescue tracking data not found' });
+    }
+
+    const uid = req.user._id.toString();
+    const shelterOwner = rescue.shelterId?.userId?.toString() || (rescue.shelterId ? (await Shelter.findById(rescue.shelterId._id || rescue.shelterId).select('userId'))?.userId?.toString() : null);
+    const driverOwner = rescue.driverId?.userId?.toString() || (rescue.driverId ? (await Driver.findById(rescue.driverId._id || rescue.driverId).select('userId'))?.userId?.toString() : null);
+    if (rescue.donorId?._id?.toString() !== uid && rescue.donorId?.toString() !== uid && shelterOwner !== uid && driverOwner !== uid) {
+      return res.status(403).json({ success: false, message: 'Not authorized to view this rescue' });
     }
 
     // 4. Ensure real dynamic route is calculated if distance/eta are missing

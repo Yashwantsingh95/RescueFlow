@@ -15,31 +15,30 @@ import {
 import StatusTimeline from '../components/ui/StatusTimeline';
 
 export default function DonationDetailsPage({ donation, onNavigate }) {
-  const d = donation || {
-    id: "DON-1024",
-    foodType: "Veg Biryani",
-    quantity: 40,
-    unit: "meals",
-    pickupLocation: "ABC Restaurant, Delhi",
-    safeUntil: "7:30 PM",
-    remainingTime: "1h 42m remaining",
-    category: "Vegetarian",
-    status: "ON_THE_WAY",
-    donor: "ABC Restaurant",
-    shelter: {
-      name: "Shelter A",
-      distance: "2.1 km away",
-      address: "Plot 14, Karol Bagh, New Delhi"
-    },
-    driver: {
-      name: "Rahul",
-      fullName: "Rahul Sharma",
-      vehicle: "Hero Electric Eco-Van",
-      phone: "+91 98765 43210",
-      avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&h=120&q=80"
-    },
-    notes: "Packed in 4 insulated stainless containers. Keep upright."
-  };
+  if (!donation) {
+    return (
+      <div style={{ padding: '48px 36px', maxWidth: '800px', margin: '0 auto', textAlign: 'center' }} className="page-container">
+        <div className="neo-card" style={{ padding: '48px 32px', background: '#ffffff' }}>
+          <h2 style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: '1.6rem', fontWeight: 800, marginBottom: '10px' }}>
+            No donation selected
+          </h2>
+          <p style={{ color: 'var(--color-muted)', marginBottom: '22px' }}>
+            Select a donation from your dashboard to view its full manifest and tracking details.
+          </p>
+          <button
+            onClick={() => onNavigate('/donor/dashboard')}
+            className="neo-btn neo-btn-dark"
+            style={{ padding: '10px 20px' }}
+          >
+            <ArrowLeft size={16} />
+            <span>Back to Dashboard</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const d = donation;
 
   // Timeline step calculation based on status
   let currentStep = 4;
@@ -180,15 +179,17 @@ export default function DonationDetailsPage({ donation, onNavigate }) {
               <span style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase' }}>Matched Recipient</span>
             </div>
             <div style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--color-dark)', marginBottom: '4px' }}>
-              {d.shelter?.name || 'Shelter A'}
+              {d.shelter?.name || 'Awaiting shelter match'}
             </div>
             <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)', lineHeight: 1.4 }}>
-              {d.shelter?.address || 'Plot 14, Karol Bagh, New Delhi'}
+              {d.shelter?.address || 'Not assigned yet'}
             </p>
-            <div style={{ marginTop: '12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-primary)' }}>
-              <MapPin size={16} />
-              <span>Distance: {d.shelter?.distance || '2.1 km'}</span>
-            </div>
+            {d.shelter?.distance && (
+              <div style={{ marginTop: '12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-primary)' }}>
+                <MapPin size={16} />
+                <span>Distance: {d.shelter.distance}</span>
+              </div>
+            )}
           </div>
 
           {/* Assigned Driver */}
@@ -202,24 +203,40 @@ export default function DonationDetailsPage({ donation, onNavigate }) {
               <Truck size={18} />
               <span style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase' }}>Assigned Volunteer</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
-              <img
-                src={d.driver?.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&h=120&q=80'}
-                alt={d.driver?.name}
-                style={{ width: '36px', height: '36px', borderRadius: '50%', border: 'var(--border-dark)' }}
-              />
-              <div>
-                <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--color-dark)' }}>
-                  {d.driver?.fullName || d.driver?.name || 'Rahul Sharma'}
+            {d.driver ? (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+                  {d.driver.avatar ? (
+                    <img
+                      src={d.driver.avatar}
+                      alt={d.driver.name}
+                      style={{ width: '36px', height: '36px', borderRadius: '50%', border: 'var(--border-dark)' }}
+                    />
+                  ) : (
+                    <div style={{ width: '36px', height: '36px', borderRadius: '50%', border: 'var(--border-dark)', background: 'var(--color-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Truck size={18} />
+                    </div>
+                  )}
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--color-dark)' }}>
+                      {d.driver.fullName || d.driver.name}
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--color-muted)' }}>
+                      {d.driver.vehicle || 'Volunteer vehicle'}
+                    </div>
+                  </div>
                 </div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--color-muted)' }}>
-                  {d.driver?.vehicle || 'Hero Electric Eco-Van'}
-                </div>
-              </div>
-            </div>
-            <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)' }}>
-              Tel: {d.driver?.phone || '+91 98765 43210'}
-            </p>
+                {d.driver.phone && (
+                  <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)' }}>
+                    Tel: {d.driver.phone}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p style={{ fontSize: '0.9rem', color: 'var(--color-muted)' }}>
+                No volunteer driver assigned yet.
+              </p>
+            )}
           </div>
         </div>
 

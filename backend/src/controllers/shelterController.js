@@ -150,6 +150,10 @@ exports.getDonationById = async (req, res, next) => {
     if (!donation) {
       return res.status(404).json({ success: false, message: 'Donation not found' });
     }
+    const shelter = await getShelterForUser(req.user._id);
+    if (donation.status !== 'POSTED' && donation.shelterId && donation.shelterId.toString() !== shelter._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Not authorized to view this donation' });
+    }
 
     res.json({
       success: true,
@@ -170,9 +174,26 @@ exports.updateCapacity = async (req, res, next) => {
     const shelter = await getShelterForUser(req.user._id);
     const { capacity, currentOccupancy, currentNeed } = req.body;
 
-    if (capacity !== undefined) shelter.capacity = Number(capacity);
-    if (currentOccupancy !== undefined) shelter.currentOccupancy = Number(currentOccupancy);
-    if (currentNeed !== undefined) shelter.currentNeed = currentNeed;
+    if (capacity !== undefined) {
+      const cap = Number(capacity);
+      if (isNaN(cap) || cap <= 0) {
+        return res.status(400).json({ success: false, message: 'Capacity must be a positive number' });
+      }
+      shelter.capacity = cap;
+    }
+    if (currentOccupancy !== undefined) {
+      const occ = Number(currentOccupancy);
+      if (isNaN(occ) || occ < 0) {
+        return res.status(400).json({ success: false, message: 'Occupancy cannot be negative' });
+      }
+      shelter.currentOccupancy = occ;
+    }
+    if (currentNeed !== undefined) {
+      if (!['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(currentNeed)) {
+        return res.status(400).json({ success: false, message: 'Invalid need level' });
+      }
+      shelter.currentNeed = currentNeed;
+    }
 
     await shelter.save();
 
@@ -194,6 +215,12 @@ exports.acceptDonation = async (req, res, next) => {
 
     if (!donation) {
       return res.status(404).json({ success: false, message: 'Donation not found' });
+    }
+    if (!['POSTED', 'MATCHED'].includes(donation.status)) {
+      return res.status(409).json({ success: false, message: 'Donation has already been accepted or closed' });
+    }
+    if (donation.shelterId && donation.shelterId.toString() !== shelter._id.toString()) {
+      return res.status(403).json({ success: false, message: 'This donation is matched to another shelter' });
     }
 
     // Verify not expired
@@ -308,6 +335,12 @@ exports.rejectDonation = async (req, res, next) => {
     if (!donation) {
       return res.status(404).json({ success: false, message: 'Donation not found' });
     }
+    if (!['POSTED', 'MATCHED'].includes(donation.status)) {
+      return res.status(409).json({ success: false, message: 'Donation has already been accepted or closed' });
+    }
+    if (donation.shelterId && donation.shelterId.toString() !== shelter._id.toString()) {
+      return res.status(403).json({ success: false, message: 'This donation is matched to another shelter' });
+    }
 
     // Fallback: search next best match excluding this shelter
     const fallback = await findBestShelterMatch(donation._id, [shelter._id]);
@@ -391,6 +424,10 @@ exports.getTracking = async (req, res, next) => {
 
     if (!donation) {
       return res.status(404).json({ success: false, message: 'Donation not found' });
+    }
+    const shelter = await getShelterForUser(req.user._id);
+    if (!donation.shelterId || donation.shelterId.toString() !== shelter._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Not authorized to track this donation' });
     }
 
     const rescue = await Rescue.findOne({ donationId: donation._id });

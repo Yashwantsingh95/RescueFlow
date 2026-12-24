@@ -1,6 +1,7 @@
 const Driver = require('../models/Driver');
 const Donation = require('../models/Donation');
 const Rescue = require('../models/Rescue');
+const Shelter = require('../models/Shelter');
 const { emitRescueEvent } = require('../services/socketService');
 
 const getDriverForUser = async (userId, userName) => {
@@ -8,9 +9,9 @@ const getDriverForUser = async (userId, userName) => {
   if (!driver) {
     driver = await Driver.create({
       userId,
-      name: userName || 'Rahul Sharma',
-      phone: '+91 98765 43210',
-      vehicle: 'Hero Electric Eco-Van (DL-01-EV-4289)',
+      name: userName || 'Driver',
+      phone: '',
+      vehicle: 'Volunteer Vehicle',
       availability: 'AVAILABLE'
     });
   }
@@ -57,7 +58,8 @@ exports.getRequests = async (req, res, next) => {
       ]
     })
       .populate('donorId', 'name email location')
-      .populate('shelterId', 'name location');
+      .populate('shelterId', 'name location')
+      .sort({ createdAt: -1 });
 
     res.json({
       success: true,
@@ -79,6 +81,9 @@ exports.acceptRequest = async (req, res, next) => {
     if (!donation) {
       return res.status(404).json({ success: false, message: 'Donation not found' });
     }
+    if (donation.driverId && donation.driverId.toString() !== driver._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Mission is already assigned to another driver' });
+    }
 
     donation.driverId = driver._id;
     await donation.save();
@@ -95,6 +100,7 @@ exports.acceptRequest = async (req, res, next) => {
     );
 
     // Real-time socket event
+    const shelter = donation.shelterId ? await Shelter.findById(donation.shelterId).select('userId') : null;
     await emitRescueEvent('driver:accepted', {
       donationId: donation._id,
       driver: {
@@ -106,7 +112,7 @@ exports.acceptRequest = async (req, res, next) => {
       }
     }, {
       rescueId: rescue ? rescue._id.toString() : donation._id.toString(),
-      targetUserIds: [donation.donorId, donation.shelterId ? donation.shelterId.userId : null],
+      targetUserIds: [donation.donorId, shelter?.userId || null],
       notificationData: {
         title: 'Driver Confirmed Pickup Request',
         message: `${driver.name} is on the way to collect ${donation.foodType}.`,
@@ -134,6 +140,9 @@ exports.confirmPickup = async (req, res, next) => {
 
     if (!donation) {
       return res.status(404).json({ success: false, message: 'Donation not found' });
+    }
+    if (donation.driverId && donation.driverId.toString() !== driver._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Mission is already assigned to another driver' });
     }
 
     donation.status = 'PICKED_UP';
@@ -180,6 +189,9 @@ exports.confirmDelivery = async (req, res, next) => {
     if (!donation) {
       return res.status(404).json({ success: false, message: 'Donation not found' });
     }
+    if (donation.driverId && donation.driverId.toString() !== driver._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Mission is already assigned to another driver' });
+    }
 
     donation.status = 'DELIVERED';
     await donation.save();
@@ -197,13 +209,14 @@ exports.confirmDelivery = async (req, res, next) => {
     await driver.save();
 
     // Real-time socket event & notifications to Donor and Shelter
+    const shelter = donation.shelterId ? await Shelter.findById(donation.shelterId).select('userId') : null;
     await emitRescueEvent('donation:delivered', {
       donationId: donation._id,
       status: 'DELIVERED',
       mealsRescued: donation.quantity
     }, {
       rescueId: rescue ? rescue._id.toString() : donation._id.toString(),
-      targetUserIds: [donation.donorId],
+      targetUserIds: [donation.donorId, shelter?.userId || null],
       notificationData: {
         title: 'Delivery Completed! 🎉',
         message: `${donation.quantity} meals of ${donation.foodType} safely delivered. Thank you!`,
@@ -277,6 +290,26 @@ exports.updateLocation = async (req, res, next) => {
       success: true,
       location: driver.location
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Update driver availability (AVAILABLE / OFFLINE)
+// @route   PATCH /api/drivers/availability
+exports.updateAvailability = async (req, res, next) => {
+  try {
+    const { availability } = req.body;
+    if (!['AVAILABLE', 'OFFLINE'].includes(availability)) {
+      return res.status(400).json({ success: false, message: 'Availability must be AVAILABLE or OFFLINE' });
+    }
+    const driver = await getDriverForUser(req.user._id, req.user.name);
+    if (driver.activeDonationId && availability === 'OFFLINE') {
+      return res.status(409).json({ success: false, message: 'Complete your active rescue before going offline' });
+    }
+    driver.availability = availability;
+    await driver.save();
+    res.json({ success: true, driver });
   } catch (error) {
     next(error);
   }

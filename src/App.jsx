@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
+import GoogleOnboardingPage from './pages/GoogleOnboardingPage';
 import DashboardPage from './pages/DashboardPage';
 import CreateDonationPage from './pages/CreateDonationPage';
 import MatchingPage from './pages/MatchingPage';
@@ -14,9 +15,16 @@ import DriverDashboardPage from './pages/DriverDashboardPage';
 import LiveNetworkMapPage from './pages/LiveNetworkMapPage';
 import Sidebar from './components/layout/Sidebar';
 import PWAInstallBanner from './components/ui/PWAInstallBanner';
-import { initialDonations, initialStats, mockShelters } from './data/mockData';
 import { api, getCurrentUser, getToken } from './services/api';
+import { disconnectSocket } from './services/socket';
 import { Menu } from 'lucide-react';
+
+const EMPTY_STATS = {
+  activeDonations: 0,
+  mealsRescued: 0,
+  successfulPickups: 0,
+  foodDivertedKg: 0
+};
 
 export default function App() {
   // Helper to normalize path from URL
@@ -28,11 +36,10 @@ export default function App() {
 
   const [currentRoute, setCurrentRoute] = useState(getInitialPath);
   const [currentUser, setCurrentUser] = useState(getCurrentUser);
-  const [donations, setDonations] = useState(initialDonations);
-  const [stats, setStats] = useState(initialStats);
-  const [selectedDonation, setSelectedDonation] = useState(initialDonations[0]);
+  const [donations, setDonations] = useState([]);
+  const [stats, setStats] = useState(EMPTY_STATS);
+  const [selectedDonation, setSelectedDonation] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [backendConnected, setBackendConnected] = useState(false);
 
   // Sync selected tracking donation to sessionStorage for seamless cross-navigation
   useEffect(() => {
@@ -76,16 +83,24 @@ export default function App() {
     const isAuthenticated = Boolean(user && token);
     const path = currentRoute;
 
-    // 1. Unauthenticated user trying to access any protected role portal
+    // 1. Unauthenticated user trying to access any protected role portal or onboarding
     if (!isAuthenticated) {
-      if (path.startsWith('/donor') || path.startsWith('/shelter') || path.startsWith('/driver')) {
+      if (path === '/onboarding' || path.startsWith('/donor') || path.startsWith('/shelter') || path.startsWith('/driver')) {
         navigate('/login');
         return;
       }
     }
 
-    // 2. Authenticated user visiting /login or /signup -> redirect to designated role dashboard
-    if (isAuthenticated && (path === '/login' || path === '/signup')) {
+    // 1b. New Google users must complete basic profile details first
+    if (isAuthenticated && user.profileCompleted === false) {
+      if (path !== '/onboarding') {
+        navigate('/onboarding');
+      }
+      return;
+    }
+
+    // 2. Authenticated user visiting /login, /signup, or completed /onboarding -> redirect to designated role dashboard
+    if (isAuthenticated && (path === '/login' || path === '/signup' || path === '/onboarding')) {
       const role = user?.role?.toUpperCase();
       if (role === 'SHELTER') {
         navigate('/shelter/dashboard');
@@ -116,6 +131,27 @@ export default function App() {
     }
   }, [currentRoute, currentUser]);
 
+  // Verify stored session against backend on initial mount (clears stale/deleted users)
+  useEffect(() => {
+    const token = getToken();
+    if (!token) return;
+    api.auth.me().then((res) => {
+      if (res?.user) {
+        setCurrentUser(res.user);
+      }
+    }).catch((err) => {
+      if (!getToken()) {
+        disconnectSocket();
+        setCurrentUser(null);
+        setDonations([]);
+        setSelectedDonation(null);
+        navigate('/login');
+      } else {
+        console.warn('[Auth Check]', err.message);
+      }
+    });
+  }, []);
+
   // Load backend stats and verify health on mount
   useEffect(() => {
     const checkConnection = async () => {
@@ -124,14 +160,13 @@ export default function App() {
         if (impactRes && impactRes.impact) {
           setStats((prev) => ({
             ...prev,
-            mealsRescued: impactRes.impact.mealsRescued,
-            foodDivertedKg: impactRes.impact.foodDivertedKg,
-            successfulPickups: impactRes.impact.successfulRescues
+            mealsRescued: impactRes.impact.mealsRescued || 0,
+            foodDivertedKg: impactRes.impact.foodDivertedKg || 0,
+            successfulPickups: impactRes.impact.successfulRescues || 0
           }));
         }
-        setBackendConnected(true);
       } catch (e) {
-        setBackendConnected(false);
+        // Keep stats at zero when offline
       }
 
       // If user is logged in as DONOR, load their real donations
@@ -139,41 +174,41 @@ export default function App() {
       if (user && user.role === 'DONOR' && getToken()) {
         try {
           const res = await api.donations.getAll();
-          if (res && res.donations && res.donations.length > 0) {
-            const mapped = res.donations.map((d) => ({
-              id: d._id,
-              foodType: d.foodType,
-              quantity: d.quantity,
-              unit: d.unit,
-              pickupLocation: d.pickupLocation?.address || 'Pickup Point',
-              pickupCoordinates: d.pickupLocation?.coordinates || null,
-              safeUntil: d.expiryInfo?.label || '2h remaining',
-              remainingTime: d.expiryInfo?.label || '2h remaining',
-              category: d.category || 'Vegetarian',
-              status: d.status,
-              statusLabel: d.status === 'ON_THE_WAY' ? 'LIVE' : d.status,
-              donor: d.donorId?.name || user.name || 'Food Donor',
-              shelter: d.shelterId ? {
-                name: d.shelterId.name,
-                address: d.shelterId.location?.address || 'Shelter Facility',
-                coordinates: d.shelterId.location?.coordinates || null
-              } : null,
-              driver: d.driverId ? {
-                name: d.driverId.name,
-                phone: d.driverId.phone,
-                vehicle: d.driverId.vehicle,
-                coordinates: d.driverId.location?.coordinates || null,
-                avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&h=120&q=80'
-              } : null,
-              notes: d.notes || 'Packed in food-grade containers.'
-            }));
-            setDonations(mapped);
-            if (mapped.length > 0) {
-              setSelectedDonation(mapped[0]);
-            }
-          }
+          const list = Array.isArray(res?.donations) ? res.donations : [];
+          const mapped = list.map((d) => ({
+            id: d._id,
+            foodType: d.foodType,
+            quantity: d.quantity,
+            unit: d.unit,
+            pickupLocation: d.pickupLocation?.address || 'Pickup Point',
+            pickupCoordinates: d.pickupLocation?.coordinates || null,
+            safeUntil: d.expiryInfo?.label || 'Active',
+            remainingTime: d.expiryInfo?.label || 'Active',
+            category: d.category || 'Vegetarian',
+            status: d.status,
+            statusLabel: d.status === 'ON_THE_WAY' ? 'LIVE' : d.status,
+            donor: d.donorId?.name || user.name || 'Food Donor',
+            shelter: d.shelterId ? {
+              name: d.shelterId.name,
+              address: d.shelterId.location?.address || 'Shelter Facility',
+              coordinates: d.shelterId.location?.coordinates || null
+            } : null,
+            driver: d.driverId ? {
+              name: d.driverId.name,
+              phone: d.driverId.phone,
+              vehicle: d.driverId.vehicle,
+              coordinates: d.driverId.location?.coordinates || null
+            } : null,
+            notes: d.notes || ''
+          }));
+          setDonations(mapped);
+          setSelectedDonation(mapped[0] || null);
+          setStats((prev) => ({
+            ...prev,
+            activeDonations: mapped.filter(d => !['DELIVERED', 'CANCELLED', 'EXPIRED'].includes(d.status)).length
+          }));
         } catch (err) {
-          console.warn('[Sync] Using local resilient data');
+          console.warn('[Sync] Failed to load donations:', err.message);
         }
       }
     };
@@ -184,6 +219,10 @@ export default function App() {
   // Auth Handlers
   const handleAuthSuccess = (user) => {
     setCurrentUser(user);
+    if (user?.profileCompleted === false) {
+      navigate('/onboarding');
+      return;
+    }
     const role = user?.role?.toUpperCase();
     if (role === 'SHELTER') {
       navigate('/shelter/dashboard');
@@ -195,7 +234,12 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    disconnectSocket();
     api.auth.logout();
+    try { sessionStorage.removeItem('active_tracking_donation'); } catch (e) {}
+    setDonations([]);
+    setSelectedDonation(null);
+    setStats(EMPTY_STATS);
     setCurrentUser(null);
     navigate('/login');
   };
@@ -295,7 +339,7 @@ export default function App() {
     }));
   };
 
-  const isPublic = currentRoute === '/landing' || currentRoute === '/login' || currentRoute === '/signup';
+  const isPublic = currentRoute === '/landing' || currentRoute === '/login' || currentRoute === '/signup' || currentRoute === '/onboarding';
   const role = currentUser?.role?.toUpperCase() || 'DONOR';
 
   return (
@@ -306,6 +350,13 @@ export default function App() {
           {currentRoute === '/landing' && <LandingPage onNavigate={navigate} />}
           {currentRoute === '/login' && <LoginPage onNavigate={navigate} onLoginSuccess={handleAuthSuccess} />}
           {currentRoute === '/signup' && <SignupPage onNavigate={navigate} onLoginSuccess={handleAuthSuccess} />}
+          {currentRoute === '/onboarding' && (
+            <GoogleOnboardingPage
+              user={currentUser}
+              onComplete={handleAuthSuccess}
+              onLogout={handleLogout}
+            />
+          )}
         </main>
       )}
 
@@ -323,30 +374,21 @@ export default function App() {
 
           {/* Main App Content Area */}
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-            {/* Top Bar Connection & Role Strip */}
+            {/* Top Bar User Strip */}
             <div style={{
               background: '#ffffff',
               borderBottom: 'var(--border-dark)',
               padding: '8px 24px',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
+              justifyContent: 'flex-end',
               fontSize: '0.8rem',
               fontWeight: 700
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <span className="pulse-dot" style={{ background: backendConnected ? '#2a9d8f' : '#f4a261' }} />
-                <span>
-                  Backend API: <strong>{backendConnected ? 'Connected (Node + Express + MongoDB)' : 'Connecting...'}</strong>
-                </span>
-                <span style={{ color: 'var(--color-muted)' }}>•</span>
-                <span style={{ color: 'var(--color-primary)' }}>Port 5001</span>
-              </div>
-
-              {/* Verified Identity Tag (No Role Switching Buttons) */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span className="pulse-dot" style={{ background: '#2a9d8f' }} />
                 <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--color-muted)' }}>
-                  Authenticated:
+                  Signed in as:
                 </span>
                 <span className="neo-badge neo-badge-dark" style={{ fontSize: '0.75rem', padding: '3px 8px' }}>
                   {currentUser?.name || 'User'} ({role})

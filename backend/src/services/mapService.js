@@ -38,6 +38,27 @@ async function geocodeAddress(address) {
     }
   }
 
+  const geoapifyKey = process.env.GEOAPIFY_API_KEY;
+  if (geoapifyKey) {
+    try {
+      const geoRes = await axios.get('https://api.geoapify.com/v1/geocode/search', {
+        params: { text: address, limit: 1, format: 'json', apiKey: geoapifyKey },
+        timeout: 4500
+      });
+      const first = geoRes.data?.results?.[0];
+      if (first && first.lat != null && first.lon != null) {
+        return {
+          coordinates: [first.lon, first.lat],
+          formattedAddress: first.formatted || address,
+          lat: first.lat,
+          lng: first.lon
+        };
+      }
+    } catch (err) {
+      console.warn('[Geocode] Geoapify API notice:', err.message);
+    }
+  }
+
   // Dedicated OpenStreetMap Geocoder (Photon by Komoot - dedicated OSM search)
   try {
     const geoRes = await axios.get('https://photon.komoot.io/api/', {
@@ -202,9 +223,35 @@ async function searchAddress(query, userLat, userLon) {
 
   const latNum = Number(userLat);
   const lonNum = Number(userLon);
-  if (!isNaN(latNum) && !isNaN(lonNum) && (latNum !== 0 || lonNum !== 0)) {
+  const hasBias = !isNaN(latNum) && !isNaN(lonNum) && (latNum !== 0 || lonNum !== 0);
+  if (hasBias) {
     params.lat = latNum;
     params.lon = lonNum;
+  }
+
+  const geoapifyKey = process.env.GEOAPIFY_API_KEY;
+  if (geoapifyKey) {
+    try {
+      const geoParams = { text: query.trim(), limit: 6, format: 'json', apiKey: geoapifyKey };
+      if (hasBias) {
+        geoParams.bias = `proximity:${lonNum},${latNum}`;
+      }
+      const res = await axios.get('https://api.geoapify.com/v1/geocode/autocomplete', {
+        params: geoParams,
+        timeout: 4500
+      });
+      if (res.data?.results?.length > 0) {
+        return res.data.results.map(r => ({
+          name: r.name || r.address_line1 || query,
+          address: r.formatted || r.address_line1 || query,
+          coordinates: [r.lon, r.lat],
+          lat: r.lat,
+          lng: r.lon
+        }));
+      }
+    } catch (err) {
+      console.warn('[SearchAddress] Geoapify notice:', err.message);
+    }
   }
 
   try {
@@ -248,6 +295,22 @@ async function reverseGeocode(lat, lng) {
   const latitude = Number(lat);
   const longitude = Number(lng);
   if (isNaN(latitude) || isNaN(longitude)) return 'Unknown location';
+
+  const geoapifyKey = process.env.GEOAPIFY_API_KEY;
+  if (geoapifyKey) {
+    try {
+      const res = await axios.get('https://api.geoapify.com/v1/geocode/reverse', {
+        params: { lat: latitude, lon: longitude, format: 'json', apiKey: geoapifyKey },
+        timeout: 4500
+      });
+      const first = res.data?.results?.[0];
+      if (first?.formatted) {
+        return first.formatted;
+      }
+    } catch (err) {
+      console.warn('[ReverseGeocode] Geoapify notice:', err.message);
+    }
+  }
 
   try {
     const res = await axios.get('https://photon.komoot.io/reverse', {

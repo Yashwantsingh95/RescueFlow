@@ -17,6 +17,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { api } from '../services/api';
+import { isFirebaseConfigured, signInWithGoogleFirebase } from '../services/firebase';
 import { requestCurrentPosition, formatCoordinates } from '../services/locationService';
 import ShelterLocationPicker from '../components/ui/ShelterLocationPicker';
 
@@ -44,7 +45,6 @@ export default function SignupPage({ onNavigate, onLoginSuccess }) {
   const [error, setError] = useState('');
   const [locStatus, setLocStatus] = useState('');
   const [dynamicGoogleClientId, setDynamicGoogleClientId] = useState('');
-  const [showGoogleModal, setShowGoogleModal] = useState(false);
 
   // Auto-fetch runtime Google Client ID from backend
   useEffect(() => {
@@ -214,18 +214,43 @@ export default function SignupPage({ onNavigate, onLoginSuccess }) {
     }
   };
 
-  // Google Sign-Up with chosen Role
-  const handleGoogleSignUp = () => {
+  // Google Sign-Up with chosen Role (Firebase popup preferred, falls back to Google Identity Services)
+  const handleGoogleSignUp = async () => {
     setGoogleLoading(true);
     setError('');
-
-    const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || dynamicGoogleClientId;
 
     const locPayload = coords && coords.length === 2 ? {
       type: 'Point',
       coordinates: coords,
       address: location || 'Registered Location'
     } : (location ? { address: location } : undefined);
+
+    if (isFirebaseConfigured) {
+      try {
+        const firebaseIdToken = await signInWithGoogleFirebase();
+        const res = await api.auth.googleAuth({
+          firebaseIdToken,
+          role: role.toUpperCase(),
+          location: locPayload
+        });
+        if (onLoginSuccess && res?.user) {
+          onLoginSuccess(res.user);
+        } else {
+          if (role === 'donor') onNavigate('/donor/dashboard');
+          else if (role === 'shelter') onNavigate('/shelter/dashboard');
+          else if (role === 'driver') onNavigate('/driver/dashboard');
+        }
+      } catch (err) {
+        if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
+          setError(err.message || 'Firebase Google registration failed.');
+        }
+      } finally {
+        setGoogleLoading(false);
+      }
+      return;
+    }
+
+    const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || dynamicGoogleClientId;
 
     if (window.google?.accounts?.id && googleClientId) {
       try {
@@ -264,39 +289,7 @@ export default function SignupPage({ onNavigate, onLoginSuccess }) {
         setGoogleLoading(false);
       }
     } else {
-      setShowGoogleModal(true);
-      setGoogleLoading(false);
-    }
-  };
-
-  const handleDemoGoogleSignUp = async () => {
-    setGoogleLoading(true);
-    setError('');
-    setShowGoogleModal(false);
-    try {
-      const locPayload = coords && coords.length === 2 ? {
-        type: 'Point',
-        coordinates: coords,
-        address: location || 'Registered Location'
-      } : (location ? { address: location } : undefined);
-
-      const res = await api.auth.googleAuth({
-        isDemo: true,
-        role: role.toUpperCase(),
-        name: orgName || `Google Verified ${role.toUpperCase()}`,
-        email: email || `google.${role}@rescueflow.org`,
-        location: locPayload
-      });
-      if (onLoginSuccess && res?.user) {
-        onLoginSuccess(res.user);
-      } else {
-        if (role === 'donor') onNavigate('/donor/dashboard');
-        else if (role === 'shelter') onNavigate('/shelter/dashboard');
-        else if (role === 'driver') onNavigate('/driver/dashboard');
-      }
-    } catch (err) {
-      setError(err.message || 'Google registration failed.');
-    } finally {
+      setError('Google Sign-Up is not configured yet. Please register with your email and password.');
       setGoogleLoading(false);
     }
   };
@@ -372,7 +365,7 @@ export default function SignupPage({ onNavigate, onLoginSuccess }) {
           fontSize: '0.92rem',
           marginBottom: '20px'
         }}>
-          Join the food rescue network with real database registration.
+          Join the food rescue network to start rescuing surplus food.
         </p>
 
         {error && (
@@ -883,84 +876,6 @@ export default function SignupPage({ onNavigate, onLoginSuccess }) {
           </span>
         </div>
       </div>
-
-      {/* Google OAuth Helper & Demo Modal */}
-      {showGoogleModal && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(0,0,0,0.6)',
-          backdropFilter: 'blur(3px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '20px',
-          zIndex: 9999
-        }}>
-          <div className="neo-card" style={{
-            background: '#ffffff',
-            maxWidth: '440px',
-            width: '100%',
-            padding: '24px',
-            position: 'relative'
-          }}>
-            <button
-              onClick={() => setShowGoogleModal(false)}
-              style={{
-                position: 'absolute',
-                top: '16px',
-                right: '16px',
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer'
-              }}
-            >
-              <X size={20} />
-            </button>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
-              <div style={{ width: '36px', height: '36px', borderRadius: '8px', background: '#f0ebd8', border: 'var(--border-dark)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Sparkles size={20} color="#e76f51" />
-              </div>
-              <h3 style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: '1.2rem', fontWeight: 800 }}>
-                Google Sign-Up Options
-              </h3>
-            </div>
-
-            <p style={{ fontSize: '0.88rem', color: 'var(--color-muted)', marginBottom: '16px', lineHeight: 1.5 }}>
-              Google Cloud OAuth Client ID is not yet configured in Render environment variables (<code>GOOGLE_CLIENT_ID</code>).
-            </p>
-
-            <div style={{ background: 'var(--color-bg)', padding: '14px', borderRadius: '8px', border: 'var(--border-dark)', marginBottom: '18px' }}>
-              <span style={{ fontSize: '0.8rem', fontWeight: 800, display: 'block', marginBottom: '4px' }}>
-                ⚡ Test Google Sign-Up Instantly:
-              </span>
-              <p style={{ fontSize: '0.8rem', color: 'var(--color-muted)', marginBottom: '10px' }}>
-                Create and enter your portal as a Google Verified {role.toUpperCase()} right now:
-              </p>
-              <button
-                type="button"
-                onClick={handleDemoGoogleSignUp}
-                className="neo-btn neo-btn-dark"
-                style={{ width: '100%', padding: '10px', fontSize: '0.9rem' }}
-              >
-                Sign Up as Google {role.toUpperCase()} →
-              </button>
-            </div>
-
-            <div style={{ textAlign: 'right' }}>
-              <button
-                type="button"
-                onClick={() => setShowGoogleModal(false)}
-                className="neo-btn neo-btn-outline"
-                style={{ padding: '8px 16px', fontSize: '0.85rem' }}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

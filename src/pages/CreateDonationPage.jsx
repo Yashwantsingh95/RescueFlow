@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
 import { Clock, MapPin, ArrowRight, Crosshair, Loader2, Check } from 'lucide-react';
 import { requestCurrentPosition } from '../services/locationService';
+import { api, getCurrentUser } from '../services/api';
 
 export default function CreateDonationPage({ onNavigate, onDonationCreated }) {
-  const [foodType, setFoodType] = useState('Veg Biryani');
-  const [quantity, setQuantity] = useState('40');
+  const currentUser = getCurrentUser();
+  const [foodType, setFoodType] = useState('');
+  const [quantity, setQuantity] = useState('');
   const [unit, setUnit] = useState('Meals');
-  const [pickupLocation, setPickupLocation] = useState('ABC Restaurant, Connaught Place, New Delhi');
-  const [coords, setCoords] = useState([77.2197, 28.6328]);
+  const [pickupLocation, setPickupLocation] = useState(currentUser?.location?.address || '');
+  const [coords, setCoords] = useState(currentUser?.location?.coordinates || null);
   const [safeUntilHours, setSafeUntilHours] = useState('2.5');
   const [category, setCategory] = useState('Vegetarian');
-  const [notes, setNotes] = useState('Freshly prepared for banquet, packed in insulated warm containers.');
+  const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
   const [locLoading, setLocLoading] = useState(false);
   const [locStatus, setLocStatus] = useState('');
@@ -23,7 +25,12 @@ export default function CreateDonationPage({ onNavigate, onDonationCreated }) {
       const pos = await requestCurrentPosition();
       setCoords([pos.longitude, pos.latitude]);
       setLocStatus(`GPS acquired (${pos.latitude.toFixed(4)}, ${pos.longitude.toFixed(4)})`);
-      setPickupLocation(`GPS Location: ${pos.latitude.toFixed(4)}°N, ${pos.longitude.toFixed(4)}°E`);
+      try {
+        const rev = await api.locations.reverse(pos.latitude, pos.longitude);
+        setPickupLocation(rev.address || `GPS Location: ${pos.latitude.toFixed(4)}°N, ${pos.longitude.toFixed(4)}°E`);
+      } catch {
+        setPickupLocation(`GPS Location: ${pos.latitude.toFixed(4)}°N, ${pos.longitude.toFixed(4)}°E`);
+      }
     } catch (err) {
       setLocStatus(`Notice: ${err.message}`);
     } finally {
@@ -74,10 +81,10 @@ export default function CreateDonationPage({ onNavigate, onDonationCreated }) {
           color: 'var(--color-dark)',
           marginBottom: '6px'
         }}>
-          Create a Real Donation
+          Create a Donation
         </h1>
         <p style={{ color: 'var(--color-muted)', fontSize: '1rem', fontWeight: 500 }}>
-          Post surplus food into MongoDB with real GPS coordinates and real-time shelter matching.
+          Post surplus food with your pickup location for instant shelter matching.
         </p>
       </div>
 
@@ -206,7 +213,7 @@ export default function CreateDonationPage({ onNavigate, onDonationCreated }) {
                   type="text"
                   required
                   className="neo-input"
-                  placeholder="ABC Restaurant, Connaught Place, New Delhi"
+                  placeholder="Enter pickup address or use device GPS"
                   value={pickupLocation}
                   onChange={(e) => setPickupLocation(e.target.value)}
                   style={{ paddingLeft: '38px' }}
@@ -346,7 +353,7 @@ export default function CreateDonationPage({ onNavigate, onDonationCreated }) {
               maxWidth: '300px',
               marginBottom: '28px'
             }}>
-              Real-time geospatial matching immediately queries verified shelters within range via MongoDB 2dsphere indexing.
+              Smart matching immediately connects your donation with nearby verified shelters.
             </p>
 
             <button

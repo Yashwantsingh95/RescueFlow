@@ -42,9 +42,9 @@ exports.getGlobalImpact = async (req, res, next) => {
       success: true,
       impact: {
         ...impact,
-        totalMealsAllTime: '1.2M',
-        totalTonsAllTime: '430T',
-        totalRescuesAllTime: '28K'
+        totalMealsAllTime: impact.mealsRescued,
+        totalTonsAllTime: Number((impact.foodDivertedKg / 1000).toFixed(2)),
+        totalRescuesAllTime: impact.successfulRescues
       }
     });
   } catch (error) {

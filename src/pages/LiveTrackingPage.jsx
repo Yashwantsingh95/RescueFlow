@@ -36,18 +36,18 @@ export default function LiveTrackingPage({ donation, onNavigate, onDeliveryCompl
 
   const d = donation || storedDonation || {
     id: 'ACTIVE-TRACK',
-    foodType: 'Meals in Transit',
-    quantity: 30,
+    foodType: 'Active Rescue',
+    quantity: 0,
     unit: 'meals',
     pickupLocation: 'Pickup Point',
     shelter: { name: 'Shelter Facility', address: 'Shelter Destination' },
     driver: {
-      name: 'Rahul',
-      phone: '+91 98765 43210',
-      avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&h=120&q=80',
-      vehicle: 'Hero Electric Eco-Van'
+      name: 'Assigned Driver',
+      phone: '',
+      avatar: '',
+      vehicle: 'Rescue Vehicle'
     },
-    image: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=400&q=80'
+    image: ''
   };
 
   const [rescueData, setRescueData] = useState(null);
@@ -270,12 +270,21 @@ export default function LiveTrackingPage({ donation, onNavigate, onDeliveryCompl
       setUserAccuracy(pos.accuracy);
       setUserUpdatedAt(pos.timestamp);
 
+      let address;
+      try {
+        const rev = await api.locations.reverse(pos.latitude, pos.longitude);
+        address = rev?.address;
+      } catch {
+        // Keep saving GPS coords even if reverse geocoding fails
+      }
+
       // Authenticated user updates THEIR OWN location in MongoDB GeoJSON
       await api.locations.updateUserLocation({
         latitude: pos.latitude,
         longitude: pos.longitude,
         accuracy: pos.accuracy,
-        timestamp: pos.timestamp
+        timestamp: pos.timestamp,
+        ...(address ? { address } : {})
       });
     } catch (err) {
       console.warn('GPS detection notice:', err.message);
@@ -452,7 +461,7 @@ export default function LiveTrackingPage({ donation, onNavigate, onDeliveryCompl
       <div style={{ marginBottom: '24px' }}>
         <RealMap
           donorCoords={donorCoords}
-          donorName={d.donor || 'ABC Restaurant'}
+          donorName={d.donor || 'Food Donor'}
           donorAddress={d.pickupLocation || 'Pickup Point'}
           shelterCoords={shelterCoords}
           shelterName={d.shelter?.name || 'Shelter A'}
@@ -729,7 +738,7 @@ export default function LiveTrackingPage({ donation, onNavigate, onDeliveryCompl
               </a>
               <button
                 onClick={() => {
-                  alert(`Direct SMS sent to ${d.driver?.name || 'driver'}: "Pickup coordinator ABC Restaurant is ready for handover."`);
+                  alert(`Direct SMS sent to ${d.driver?.name || 'driver'}: "Pickup coordinator ${d.donor || 'Food Donor'} is ready for handover."`);
                   setShowContactModal(false);
                 }}
                 className="neo-btn neo-btn-outline"

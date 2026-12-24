@@ -30,11 +30,6 @@ async function dispatchNearestDriver(donationId, pickupLocation) {
     nearestDriver = await Driver.findOne({ availability: 'AVAILABLE' });
   }
 
-  if (!nearestDriver) {
-    // If all busy, select least busy driver
-    nearestDriver = await Driver.findOne();
-  }
-
   if (nearestDriver) {
     // Atomic update to avoid race conditions
     await Driver.findByIdAndUpdate(nearestDriver._id, {
