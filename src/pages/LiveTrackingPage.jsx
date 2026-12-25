@@ -10,7 +10,9 @@ import {
   Crosshair,
   RefreshCw,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  Truck,
+  Utensils
 } from 'lucide-react';
 import RealMap from '../components/ui/RealMap';
 import DeliveryModal from '../components/ui/DeliveryModal';
@@ -51,6 +53,7 @@ export default function LiveTrackingPage({ donation, onNavigate, onDeliveryCompl
   };
 
   const [rescueData, setRescueData] = useState(null);
+  const [driverInfo, setDriverInfo] = useState(d.driver || null);
   const [donorCoords, setDonorCoords] = useState(
     d.pickupCoordinates || 
     d.pickupLocation?.coordinates ||
@@ -165,6 +168,7 @@ export default function LiveTrackingPage({ donation, onNavigate, onDeliveryCompl
             const r = res.rescue;
             setRescueData(r);
             setCurrentStatus(r.status || 'ON_THE_WAY');
+            setDriverInfo(r.driver || null);
 
             const pCoords = r.pickupLocation?.coordinates || 
                             r.pickup?.location?.coordinates || 
@@ -232,11 +236,7 @@ export default function LiveTrackingPage({ donation, onNavigate, onDeliveryCompl
           pCoords = network.donations[0].coordinates;
           setDonorCoords(pCoords);
         }
-        if (network.drivers?.length > 0 && isValidCoordinate(network.drivers[0].coordinates)) {
-          dCoords = network.drivers[0].coordinates;
-          setDriverCoords(dCoords);
-          setDriverUpdatedAt(network.drivers[0].updatedAt);
-        }
+        // Do not show an unrelated driver on tracking before one accepts this rescue
         if (network.currentUser?.coordinates && isValidCoordinate(network.currentUser.coordinates)) {
           setUserCoords(network.currentUser.coordinates);
           setUserAccuracy(network.currentUser.accuracy);
@@ -339,6 +339,19 @@ export default function LiveTrackingPage({ donation, onNavigate, onDeliveryCompl
         }
       };
 
+      const handleDriverAccepted = (payload) => {
+        if (payload?.driver) {
+          setDriverInfo(payload.driver);
+          const coords = payload.driver.location?.coordinates;
+          if (coords && isValidCoordinate(coords)) {
+            setDriverCoords(coords);
+            setDriverUpdatedAt(payload.driver.location?.updatedAt || new Date().toISOString());
+          }
+        }
+        loadTrackingData();
+      };
+
+      socket.on('driver:accepted', handleDriverAccepted);
       socket.on('driver:location_updated', handleDriverLocation);
       socket.on('donation:picked_up', handleStatusChange);
       socket.on('donation:on_the_way', handleStatusChange);
@@ -346,6 +359,7 @@ export default function LiveTrackingPage({ donation, onNavigate, onDeliveryCompl
 
       return () => {
         leaveRescueRoom(rescueRoomId);
+        socket.off('driver:accepted', handleDriverAccepted);
         socket.off('driver:location_updated', handleDriverLocation);
         socket.off('donation:picked_up', handleStatusChange);
         socket.off('donation:on_the_way', handleStatusChange);
@@ -464,12 +478,12 @@ export default function LiveTrackingPage({ donation, onNavigate, onDeliveryCompl
           donorName={d.donor || 'Food Donor'}
           donorAddress={d.pickupLocation || 'Pickup Point'}
           shelterCoords={shelterCoords}
-          shelterName={d.shelter?.name || 'Shelter A'}
+          shelterName={d.shelter?.name || 'Shelter Facility'}
           shelterAddress={d.shelter?.address || 'Shelter Facility'}
           driverCoords={driverCoords}
-          driverName={d.driver?.name || 'Rahul'}
-          driverVehicle={d.driver?.vehicle || 'Hero Electric Eco-Van'}
-          driverPhone={d.driver?.phone || '+91 98765 43210'}
+          driverName={driverInfo?.name || 'Driver Pending'}
+          driverVehicle={driverInfo?.vehicle || ''}
+          driverPhone={driverInfo?.phone || ''}
           driverStatus={currentStatus}
           driverUpdatedAt={driverUpdatedAt}
           userCoords={userCoords}
@@ -501,34 +515,45 @@ export default function LiveTrackingPage({ donation, onNavigate, onDeliveryCompl
         }}>
           {/* Driver Profile */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            <img
-              src={d.driver?.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&h=120&q=80'}
-              alt={d.driver?.name}
-              style={{
+            {driverInfo?.avatar ? (
+              <img
+                src={driverInfo.avatar}
+                alt={driverInfo.name}
+                style={{
+                  width: '56px',
+                  height: '56px',
+                  borderRadius: '50%',
+                  border: 'var(--border-dark)',
+                  objectFit: 'cover'
+                }}
+              />
+            ) : (
+              <div style={{
                 width: '56px',
                 height: '56px',
                 borderRadius: '50%',
                 border: 'var(--border-dark)',
-                objectFit: 'cover'
-              }}
-            />
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <h3 style={{
-                  fontFamily: "'Space Grotesk', sans-serif",
-                  fontSize: '1.25rem',
-                  fontWeight: 800,
-                  color: 'var(--color-dark)',
-                  margin: 0
-                }}>
-                  {d.driver?.name || 'Rahul'}
-                </h3>
-                <span className="neo-badge neo-badge-matched" style={{ fontSize: '0.7rem' }}>
-                  ★ 4.95
-                </span>
+                background: 'var(--color-bg)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Truck size={24} color="var(--color-dark)" />
               </div>
+            )}
+            <div>
+              <h3 style={{
+                fontFamily: "'Space Grotesk', sans-serif",
+                fontSize: '1.25rem',
+                fontWeight: 800,
+                color: 'var(--color-dark)',
+                margin: 0
+              }}>
+                {driverInfo?.name || 'Waiting for driver acceptance'}
+              </h3>
               <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)', fontWeight: 600, margin: '4px 0 0' }}>
-                {d.driver?.vehicle || 'Hero Electric Eco-Van (DL-01-EV-4289)'}
+                {driverInfo?.vehicle || (driverInfo ? 'Volunteer vehicle' : 'Pickup request sent — live tracking starts once accepted')}
               </p>
             </div>
           </div>
@@ -586,17 +611,33 @@ export default function LiveTrackingPage({ donation, onNavigate, onDeliveryCompl
 
           {/* Food Item Summary */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            <img
-              src={d.image}
-              alt={d.foodType}
-              style={{
+            {d.image ? (
+              <img
+                src={d.image}
+                alt={d.foodType}
+                style={{
+                  width: '56px',
+                  height: '56px',
+                  borderRadius: '10px',
+                  border: 'var(--border-dark)',
+                  objectFit: 'cover'
+                }}
+              />
+            ) : (
+              <div style={{
                 width: '56px',
                 height: '56px',
                 borderRadius: '10px',
                 border: 'var(--border-dark)',
-                objectFit: 'cover'
-              }}
-            />
+                background: 'var(--color-bg)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Utensils size={24} color="var(--color-primary)" />
+              </div>
+            )}
             <div>
               <h4 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--color-dark)', margin: 0 }}>
                 {d.foodType}
@@ -611,11 +652,12 @@ export default function LiveTrackingPage({ donation, onNavigate, onDeliveryCompl
           <div>
             <button
               onClick={() => setShowContactModal(true)}
+              disabled={!driverInfo}
               className="neo-btn neo-btn-dark"
-              style={{ width: '100%', padding: '12px' }}
+              style={{ width: '100%', padding: '12px', opacity: driverInfo ? 1 : 0.5, cursor: driverInfo ? 'pointer' : 'not-allowed' }}
             >
               <Phone size={18} />
-              <span>Contact Driver</span>
+              <span>{driverInfo ? 'Contact Driver' : 'Awaiting Driver'}</span>
             </button>
           </div>
         </div>
@@ -718,24 +760,36 @@ export default function LiveTrackingPage({ donation, onNavigate, onDeliveryCompl
               <X size={20} />
             </button>
             <div style={{ textAlign: 'center', marginBottom: '20px' }}>
-              <img
-                src={d.driver?.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&h=120&q=80'}
-                alt={d.driver?.name}
-                style={{ width: '70px', height: '70px', borderRadius: '50%', border: 'var(--border-dark)', margin: '0 auto 12px' }}
-              />
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>{d.driver?.name || 'Rahul Sharma'}</h3>
-              <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)', marginTop: '4px' }}>Vehicle: {d.driver?.vehicle || 'Electric Cargo Van'}</p>
+              {d.driver?.avatar ? (
+                <img
+                  src={d.driver.avatar}
+                  alt={d.driver.name}
+                  style={{ width: '70px', height: '70px', borderRadius: '50%', border: 'var(--border-dark)', margin: '0 auto 12px' }}
+                />
+              ) : (
+                <div style={{ width: '70px', height: '70px', borderRadius: '50%', border: 'var(--border-dark)', background: 'var(--color-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
+                  <Truck size={28} />
+                </div>
+              )}
+              <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>{driverInfo?.name || 'Assigned Driver'}</h3>
+              <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)', marginTop: '4px' }}>Vehicle: {driverInfo?.vehicle || 'Not specified'}</p>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <a
-                href={`tel:${d.driver?.phone || '+919876543210'}`}
-                className="neo-btn neo-btn-dark"
-                style={{ textDecoration: 'none' }}
-              >
-                <Phone size={18} />
-                <span>Call {d.driver?.phone || '+91 98765 43210'}</span>
-              </a>
+              {driverInfo?.phone ? (
+                <a
+                  href={`tel:${driverInfo.phone}`}
+                  className="neo-btn neo-btn-dark"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <Phone size={18} />
+                  <span>Call {driverInfo.phone}</span>
+                </a>
+              ) : (
+                <div style={{ fontSize: '0.88rem', color: 'var(--color-muted)', textAlign: 'center', padding: '10px' }}>
+                  Phone number not provided.
+                </div>
+              )}
               <button
                 onClick={() => {
                   alert(`Direct SMS sent to ${d.driver?.name || 'driver'}: "Pickup coordinator ${d.donor || 'Food Donor'} is ready for handover."`);

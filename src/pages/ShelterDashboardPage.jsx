@@ -106,7 +106,11 @@ export default function ShelterDashboardPage({ tab = 'dashboard', onNavigate, on
   const handleAccept = async (id) => {
     try {
       const res = await api.shelters.accept(id);
-      setActionMessage(`✓ Accepted donation! Driver ${res.driver ? res.driver.name : 'assigned'} is dispatched for pickup.`);
+      setActionMessage(
+        res.driversNotified > 0
+          ? `✓ Accepted! Pickup request sent to ${res.driversNotified} nearby driver(s). Live tracking starts once a driver accepts.`
+          : '✓ Accepted! Pickup request is open for the next available driver.'
+      );
       loadData();
       setTimeout(() => setActionMessage(''), 5000);
     } catch (err) {
@@ -546,7 +550,7 @@ export default function ShelterDashboardPage({ tab = 'dashboard', onNavigate, on
                             style={{ padding: '8px 16px', fontSize: '0.85rem' }}
                           >
                             <Check size={16} />
-                            <span>Accept & Dispatch Driver</span>
+                            <span>Accept & Request Driver</span>
                           </button>
                           <button
                             onClick={() => handleReject(d._id)}

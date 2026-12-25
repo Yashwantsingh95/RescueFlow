@@ -158,9 +158,9 @@ export default function RealMap({
   shelterOccupancy = null,
   shelterNeed = 'HIGH',
   driverCoords = null, // [lng, lat]
-  driverName = 'Rahul',
-  driverVehicle = 'Hero Electric Eco-Van',
-  driverPhone = '+91 98765 43210',
+  driverName = 'Assigned Driver',
+  driverVehicle = '',
+  driverPhone = '',
   driverStatus = 'ON_THE_WAY',
   driverUpdatedAt = null,
   userCoords = null, // [lng, lat]

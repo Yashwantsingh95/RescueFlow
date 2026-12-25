@@ -3,7 +3,7 @@ const Donation = require('../models/Donation');
 const Rescue = require('../models/Rescue');
 const Driver = require('../models/Driver');
 const { getExpiryStatus } = require('../utils/expiry');
-const { dispatchNearestDriver } = require('../services/dispatchService');
+const { findNearbyAvailableDrivers } = require('../services/dispatchService');
 const { findBestShelterMatch } = require('../services/matchingService');
 const { getRealDirections } = require('../services/mapService');
 const { emitRescueEvent } = require('../services/socketService');
@@ -248,44 +248,41 @@ exports.acceptDonation = async (req, res, next) => {
       $inc: { currentOccupancy: donation.quantity }
     });
 
-    // Update donation status
+    // Update donation status (driverId stays null until a driver explicitly accepts the request)
     donation.status = 'ACCEPTED';
     donation.shelterId = shelter._id;
-
-    // Automatically dispatch nearest available driver
-    const assignedDriver = await dispatchNearestDriver(donation._id, donation.pickupLocation);
-    if (assignedDriver) {
-      donation.driverId = assignedDriver._id;
-    }
+    donation.driverId = null;
     await donation.save();
 
-    // Compute real road routing between donor pickup and shelter
-    const originCoords = donation.pickupLocation?.coordinates || [77.2197, 28.6328];
-    const shelterCoords = shelter.location?.coordinates || [77.1906, 28.6448];
-    const realRoute = await getRealDirections(originCoords, shelterCoords);
+    // Find nearby available drivers to notify (without auto-assigning)
+    const nearbyDrivers = await findNearbyAvailableDrivers(donation.pickupLocation);
+    const nearbyDriverUserIds = nearbyDrivers.map((d) => d.userId).filter(Boolean);
 
-    // Create / update Rescue
+    // Compute real road routing between donor pickup and shelter
+    const originCoords = donation.pickupLocation?.coordinates;
+    const shelterCoords = shelter.location?.coordinates;
+    const realRoute = (originCoords?.length === 2 && shelterCoords?.length === 2)
+      ? await getRealDirections(originCoords, shelterCoords)
+      : { distanceKm: null, durationMinutes: null, coordinates: [] };
+
+    // Create / update Rescue without an assigned driver yet
     let rescue = await Rescue.findOne({ donationId: donation._id });
     if (!rescue) {
       rescue = await Rescue.create({
         donationId: donation._id,
         donorId: donation.donorId,
         shelterId: shelter._id,
-        driverId: assignedDriver ? assignedDriver._id : null,
+        driverId: null,
         status: 'ACCEPTED',
         acceptedAt: new Date(),
         distance: realRoute.distanceKm,
         estimatedTime: realRoute.durationMinutes,
-        routeCoordinates: realRoute.coordinates,
-        lastDriverLocation: {
-          coordinates: assignedDriver?.location?.coordinates || originCoords,
-          updatedAt: new Date()
-        }
+        routeCoordinates: realRoute.coordinates
       });
     } else {
       rescue.status = 'ACCEPTED';
       rescue.shelterId = shelter._id;
-      rescue.driverId = assignedDriver ? assignedDriver._id : rescue.driverId;
+      rescue.driverId = null;
       rescue.acceptedAt = new Date();
       rescue.distance = realRoute.distanceKm;
       rescue.estimatedTime = realRoute.durationMinutes;
@@ -293,31 +290,56 @@ exports.acceptDonation = async (req, res, next) => {
       await rescue.save();
     }
 
-    // Real-time Socket.IO emission to Donor & Driver
+    // Notify donor that shelter accepted and request was sent to nearby drivers
     await emitRescueEvent('donation:accepted', {
       donationId: donation._id,
       shelterId: shelter._id,
-      driverId: assignedDriver ? assignedDriver._id : null,
+      driverId: null,
       status: 'ACCEPTED',
       distance: realRoute.distanceKm,
       eta: realRoute.durationMinutes,
-      routeCoordinates: realRoute.coordinates
+      routeCoordinates: realRoute.coordinates,
+      driversNotified: nearbyDrivers.length
     }, {
       rescueId: rescue._id.toString(),
-      targetUserIds: [donation.donorId, assignedDriver ? assignedDriver.userId : null],
+      targetUserIds: [donation.donorId],
       notificationData: {
         title: 'Rescue Match Accepted!',
-        message: `${shelter.name} accepted your donation. Driver ${assignedDriver ? assignedDriver.name : 'assigned'} is en-route.`,
+        message: nearbyDrivers.length > 0
+          ? `${shelter.name} accepted your donation. Pickup request sent to ${nearbyDrivers.length} nearby driver(s). Live tracking starts once a driver accepts.`
+          : `${shelter.name} accepted your donation. Waiting for an available driver to accept the pickup request.`,
         type: 'DONATION_ACCEPTED',
         link: `/donor/tracking/${donation._id}`
       }
     });
 
+    // Send pickup request notification to nearby available drivers
+    if (nearbyDriverUserIds.length > 0) {
+      await emitRescueEvent('driver:request_sent', {
+        donationId: donation._id,
+        shelterId: shelter._id,
+        foodType: donation.foodType,
+        quantity: donation.quantity,
+        unit: donation.unit,
+        pickupAddress: donation.pickupLocation?.address || 'Pickup Point'
+      }, {
+        targetUserIds: nearbyDriverUserIds,
+        notificationData: {
+          title: 'New Pickup Request Nearby',
+          message: `${donation.quantity} ${donation.unit} of ${donation.foodType} ready for pickup to ${shelter.name}. Open Pickup Requests to accept.`,
+          type: 'DRIVER_REQUEST',
+          link: `/driver/requests`
+        }
+      });
+    }
+
     res.json({
       success: true,
-      message: 'Donation accepted and driver dispatched',
+      message: nearbyDrivers.length > 0
+        ? `Donation accepted and pickup request sent to ${nearbyDrivers.length} nearby driver(s)`
+        : 'Donation accepted. Request is open for the next available driver.',
       donation,
-      driver: assignedDriver,
+      driversNotified: nearbyDrivers.length,
       rescue
     });
   } catch (error) {

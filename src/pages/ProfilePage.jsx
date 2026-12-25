@@ -109,9 +109,6 @@ export default function ProfilePage({ onNavigate, onLogout }) {
               <span className="neo-badge neo-badge-matched">
                 ✓ VERIFIED IDENTITY
               </span>
-              <span className="neo-badge neo-badge-dark">
-                ★ 4.95
-              </span>
             </div>
           </div>
 

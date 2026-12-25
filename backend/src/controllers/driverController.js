@@ -76,30 +76,57 @@ exports.getRequests = async (req, res, next) => {
 exports.acceptRequest = async (req, res, next) => {
   try {
     const driver = await getDriverForUser(req.user._id, req.user.name);
-    const donation = await Donation.findById(req.params.id);
+    if (driver.availability === 'OFFLINE') {
+      return res.status(400).json({ success: false, message: 'Go online before accepting a pickup request' });
+    }
+    if (driver.activeDonationId && driver.activeDonationId.toString() !== req.params.id) {
+      return res.status(409).json({ success: false, message: 'Complete your active rescue before accepting another request' });
+    }
+
+    // Atomic claim so two nearby drivers cannot accept the same request simultaneously
+    const donation = await Donation.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        status: 'ACCEPTED',
+        $or: [{ driverId: null }, { driverId: driver._id }]
+      },
+      { driverId: driver._id },
+      { new: true }
+    );
 
     if (!donation) {
-      return res.status(404).json({ success: false, message: 'Donation not found' });
+      const existing = await Donation.findById(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ success: false, message: 'Donation not found' });
+      }
+      if (existing.driverId && existing.driverId.toString() !== driver._id.toString()) {
+        return res.status(409).json({ success: false, message: 'Another driver has already accepted this pickup request' });
+      }
+      return res.status(409).json({ success: false, message: 'This pickup request is no longer open' });
     }
-    if (donation.driverId && donation.driverId.toString() !== driver._id.toString()) {
-      return res.status(403).json({ success: false, message: 'Mission is already assigned to another driver' });
-    }
-
-    donation.driverId = driver._id;
-    await donation.save();
 
     driver.availability = 'BUSY';
     driver.activeDonationId = donation._id;
     await driver.save();
 
-    // Update rescue
+    // Update rescue & start live tracking from the accepting driver's location
+    const rescueUpdate = { driverId: driver._id };
+    if (driver.location?.coordinates?.length === 2) {
+      rescueUpdate.lastDriverLocation = {
+        coordinates: driver.location.coordinates,
+        accuracy: driver.location.accuracy,
+        heading: driver.location.heading,
+        speed: driver.location.speed,
+        updatedAt: new Date()
+      };
+    }
     const rescue = await Rescue.findOneAndUpdate(
       { donationId: donation._id },
-      { driverId: driver._id },
+      rescueUpdate,
       { new: true }
     );
 
-    // Real-time socket event
+    // Real-time socket event (triggers live tracking for donor & shelter)
     const shelter = donation.shelterId ? await Shelter.findById(donation.shelterId).select('userId') : null;
     await emitRescueEvent('driver:accepted', {
       donationId: donation._id,
@@ -114,8 +141,8 @@ exports.acceptRequest = async (req, res, next) => {
       rescueId: rescue ? rescue._id.toString() : donation._id.toString(),
       targetUserIds: [donation.donorId, shelter?.userId || null],
       notificationData: {
-        title: 'Driver Confirmed Pickup Request',
-        message: `${driver.name} is on the way to collect ${donation.foodType}.`,
+        title: 'Driver Accepted Pickup!',
+        message: `${driver.name} accepted the request and is heading to pick up ${donation.foodType}. Live tracking is now active.`,
         type: 'DRIVER_ACCEPTED',
         link: `/donor/tracking/${donation._id}`
       }
@@ -123,7 +150,7 @@ exports.acceptRequest = async (req, res, next) => {
 
     res.json({
       success: true,
-      message: 'Pickup request accepted',
+      message: 'Pickup request accepted — live tracking is now active',
       donation
     });
   } catch (error) {

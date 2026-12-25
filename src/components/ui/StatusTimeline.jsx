@@ -13,7 +13,7 @@ export default function StatusTimeline({ currentStep = 3, orientation = 'horizon
   const steps = [
     { label: 'Posted', desc: 'Surplus food logged' },
     { label: 'Matched', desc: 'Shelter A assigned' },
-    { label: 'Driver Assigned', desc: 'Rahul en-route' },
+    { label: 'Driver Assigned', desc: 'En route to pickup' },
     { label: 'Picked Up', desc: 'Boxes secured' },
     { label: 'On The Way', desc: 'En-route to shelter' },
     { label: 'Delivered', desc: 'Handover complete' }

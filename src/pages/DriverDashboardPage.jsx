@@ -57,12 +57,14 @@ export default function DriverDashboardPage({ tab = 'dashboard', onNavigate, onS
       };
 
       socket.on('donation:accepted', handleLiveMissionUpdate);
+      socket.on('driver:request_sent', handleLiveMissionUpdate);
       socket.on('driver:accepted', handleLiveMissionUpdate);
       socket.on('donation:picked_up', handleLiveMissionUpdate);
       socket.on('donation:delivered', handleLiveMissionUpdate);
 
       return () => {
         socket.off('donation:accepted', handleLiveMissionUpdate);
+        socket.off('driver:request_sent', handleLiveMissionUpdate);
         socket.off('driver:accepted', handleLiveMissionUpdate);
         socket.off('donation:picked_up', handleLiveMissionUpdate);
         socket.off('donation:delivered', handleLiveMissionUpdate);
